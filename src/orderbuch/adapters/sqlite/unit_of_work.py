@@ -4,6 +4,7 @@ from types import TracebackType
 from typing import Self
 
 from orderbuch.adapters.sqlite.repositories import (
+    SqlitePriceRepository,
     SqlitePurchaseRepository,
     SqliteSecurityRepository,
 )
@@ -17,6 +18,7 @@ class SqliteUnitOfWork:
         self._conn = conn
         self.securities = SqliteSecurityRepository(conn)
         self.purchases = SqlitePurchaseRepository(conn)
+        self.prices = SqlitePriceRepository(conn)
 
     def __enter__(self) -> Self:
         _LOCK.acquire()

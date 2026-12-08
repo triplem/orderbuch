@@ -35,6 +35,13 @@ class Purchase:
 
 
 @dataclass(frozen=True)
+class ManualPrice:
+    security_id: int
+    date: date
+    price: Decimal
+
+
+@dataclass(frozen=True)
 class PricePoint:
     date: date
     price: Decimal

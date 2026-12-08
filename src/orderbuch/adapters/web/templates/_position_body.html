@@ -1,6 +1,8 @@
+{% from "_field.html" import field %}
 {% set security = position.security %}
 {% set price = position.price %}
 {% macro gain_class(value) %}{{ "pos" if value > 0 else "neg" if value < 0 else "" }}{% endmacro %}
+<div id="position-body">
 <div class="facts">
   <div><span>Stück</span>{{ position.quantity }}</div>
   <div><span>Ø-Einstandskurs</span>{{ position.avg_cost|eur }} €</div>
@@ -17,4 +19,16 @@
   <tr><td>{{ p.date|german_date }}</td><td>{{ p.quantity }}</td><td>{{ p.price|eur }}</td><td>{{ p.costs|eur }}</td><td>{{ order.cost|eur }}</td><td>{{ order.market|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain_pct|pct }}</td><td>{{ p.venue or "" }}</td><td>{{ p.note or "" }}</td></tr>
   {% endfor %}
 </table>
-<p class="note">Neueste Order oben. Ohne manuellen Kurs gilt der Kaufkurs der jüngsten Order, angezeigt als <span class="tag">Order</span>.</p>
+<p class="note">Neueste Order oben.</p>
+<h3>Kurs eintragen</h3>
+{% set kurs_url = "/positionen/%d/kurs"|format(security.id) %}
+<form method="post" action="{{ kurs_url }}" hx-post="{{ kurs_url }}" hx-target="#position-body" hx-swap="outerHTML">
+  {% if errors %}
+  <p class="neg">Der Kurs wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
+  {% endif %}
+  {{ field("date", "Datum *", errors, kurs.date, type="date") }}
+  {{ field("price", "Kurs (€) *", errors, kurs.price, attrs='inputmode="decimal"') }}
+  <button type="submit">Kurs speichern</button>
+</form>
+<p class="note">Ein zweiter Kurs am selben Datum ersetzt den ersten. Ohne manuellen Kurs gilt der Kaufkurs der jüngsten Order, angezeigt als <span class="tag">Order</span>.</p>
+</div>
