@@ -112,5 +112,4 @@ ungleich 0.
 - Teststrategie: Unit, Integration, Web unter `tests/`, 80 % Coverage von
   Zeilen und Zweigen (ADR-0004). (architect, 2026-12-08)
 - `uv lock --check` als erster Task des Builds. (architect, 2026-12-08)
-- `pylint` und `vulture` prüfen nur `src`, nicht `tests`.
-  (agent's choice, to confirm)
+- `pylint` und `vulture` prüfen `src`, und `tests`.
