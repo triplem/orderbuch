@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% set security = position.security %}
+{% block title %}{{ security.name }} · Orderbuch{% endblock %}
+{% block content %}
+<h1>{{ security.name }} <span class="tag">{{ "Aktie" if security.type == "AKTIE" else "ETF" }}</span>
+  <span class="note">{{ security.isin }}</span></h1>
+<h2>Orders</h2>
+<table>
+  <tr><th>Datum</th><th>Stück</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand (€)</th><th>Handelsplatz</th><th>Notiz</th></tr>
+  {% for order in position.orders %}
+  {% set p = order.purchase %}
+  <tr><td>{{ p.date|german_date }}</td><td>{{ p.quantity }}</td><td>{{ p.price|eur }}</td><td>{{ p.costs|eur }}</td><td>{{ order.cost|eur }}</td><td>{{ p.venue or "" }}</td><td>{{ p.note or "" }}</td></tr>
+  {% endfor %}
+</table>
+<p class="note">Neueste Order oben.</p>
+{% endblock %}

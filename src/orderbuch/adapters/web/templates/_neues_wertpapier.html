@@ -1,0 +1,13 @@
+{% from "_field.html" import field %}
+{% if form is not none %}
+{{ field("name", "Name *", errors, form.name) }}
+<div class="row">
+  <label for="type">Typ *</label>
+  <select id="type" name="type"{% if "type" in errors %} class="err"{% endif %}>
+    <option value="ETF"{% if form.type == "ETF" %} selected{% endif %}>ETF</option>
+    <option value="AKTIE"{% if form.type == "AKTIE" %} selected{% endif %}>Aktie</option>
+  </select>
+</div>
+{% if "type" in errors %}<p class="msg">{{ errors["type"] }}</p>{% endif %}
+{{ field("isin", "ISIN *", errors, form.isin, attrs='maxlength="12"') }}
+{% endif %}

@@ -1,0 +1,10 @@
+{% macro field(name, label, errors, value="", type="text", attrs="") -%}
+<div class="row">
+  <label for="{{ name }}">{{ label }}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}"
+         {%- if name in errors %} class="err" aria-invalid="true"{% endif %} {{ attrs }}>
+</div>
+{%- if name in errors %}
+<p class="msg">{{ errors[name] }}</p>
+{%- endif %}
+{%- endmacro %}

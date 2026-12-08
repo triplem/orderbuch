@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}Orderbuch{% endblock %}</title>
+  <script src="/static/htmx.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
+    nav { border-bottom: 1px solid #ddd; padding-bottom: .5rem; margin-bottom: 1rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid #e3e3e3; padding: .35rem .5rem; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    form .row { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem; align-items: center; margin: .4rem 0; }
+    .err { border-color: #b3261e; background: #fdf0ef; }
+    .msg, .neg { color: #b3261e; }
+    .msg { grid-column: 2; font-size: .85rem; margin: -.25rem 0 0; }
+    .tag { font-size: .75rem; border: 1px solid #999; border-radius: 3px; padding: 0 .3rem; color: #555; }
+    .note { color: #666; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <nav><a href="/kauf">Kauf erfassen</a></nav>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

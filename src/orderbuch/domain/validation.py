@@ -1,0 +1,172 @@
+import re
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from orderbuch.domain.model import Purchase, PurchaseForm, Security, SecurityType
+
+_ISIN_FORMAT = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
+# A letter in place of the check digit is reported as a wrong check digit, as in the wireframe.
+_ISIN_SHAPE = re.compile(r"[A-Z]{2}[A-Z0-9]{10}")
+_DECIMAL = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?")
+_INTEGER = re.compile(r"[+-]?[0-9]+")
+_GERMAN_DATE = re.compile(r"([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{4})")
+
+# Sentinel for a security that is not stored yet; the application replaces it with the new id.
+NEW_SECURITY_ID = 0
+
+NOT_AN_AMOUNT = "Bitte einen Betrag angeben, etwa 100,00."
+UNKNOWN_SECURITY = "Bitte ein Wertpapier wählen."
+
+
+@dataclass(frozen=True)
+class FieldError:
+    field: str
+    message: str
+
+
+def is_valid_isin(text: str) -> bool:
+    if not _ISIN_FORMAT.fullmatch(text):
+        return False
+    digits = "".join(str(int(char, 36)) for char in text)
+    # Luhn: from the right, every second digit is doubled.
+    total = 0
+    for position, char in enumerate(reversed(digits)):
+        value = int(char) * (2 if position % 2 else 1)
+        total += value - 9 if value > 9 else value  # noqa: PLR2004 - digit sum of a doubled digit
+    return total % 10 == 0
+
+
+def parse_decimal(text: str) -> Decimal | None:
+    """Read an amount; with both separators the last one is the decimal separator (ADR-0005)."""
+    text = text.strip().replace("\N{MINUS SIGN}", "-")
+    if "," in text and "." in text:
+        thousands = "." if text.rfind(",") > text.rfind(".") else ","
+        text = text.replace(thousands, "")
+    text = text.replace(",", ".")
+    if not _DECIMAL.fullmatch(text):
+        return None
+    return Decimal(text)
+
+
+def parse_quantity(text: str) -> int | None:
+    text = text.strip()
+    if not _INTEGER.fullmatch(text) or int(text) <= 0:
+        return None
+    return int(text)
+
+
+def _parse_date(text: str) -> date | None:
+    text = text.strip()
+    german = _GERMAN_DATE.fullmatch(text)
+    if german:
+        day, month, year = german.groups()
+        text = f"{year}-{int(month):02d}-{int(day):02d}"
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+class _Collector:
+    """Collects one error per field so the form can name every problem at once."""
+
+    def __init__(self) -> None:
+        self.errors: list[FieldError] = []
+
+    def fail(self, field: str, message: str) -> None:
+        self.errors.append(FieldError(field, message))
+
+
+def _quantity(text: str, out: _Collector) -> int:
+    quantity = parse_quantity(text)
+    if quantity is not None:
+        return quantity
+    if _INTEGER.fullmatch(text.strip()):
+        out.fail("quantity", "Die Stückzahl muss größer als 0 sein.")
+    elif parse_decimal(text) is not None:
+        out.fail("quantity", "Nur ganze Stück sind erlaubt.")
+    else:
+        out.fail("quantity", "Bitte eine ganze Zahl angeben.")
+    return 0
+
+
+def _price(text: str, out: _Collector) -> Decimal:
+    if not text.strip():
+        out.fail("price", "Bitte einen Kaufkurs angeben.")
+        return Decimal(0)
+    price = parse_decimal(text)
+    if price is None:
+        out.fail("price", NOT_AN_AMOUNT)
+    elif price <= 0:
+        out.fail("price", "Der Kaufkurs muss größer als 0 sein.")
+    return price or Decimal(0)
+
+
+def _costs(text: str, out: _Collector) -> Decimal:
+    if not text.strip():
+        return Decimal(0)
+    costs = parse_decimal(text)
+    if costs is None:
+        out.fail("costs", NOT_AN_AMOUNT)
+    elif costs < 0:
+        out.fail("costs", "Die Kosten dürfen nicht negativ sein.")
+    return costs or Decimal(0)
+
+
+def _date(text: str, today: date, out: _Collector) -> date:
+    parsed = _parse_date(text)
+    if parsed is None:
+        out.fail("date", "Bitte ein gültiges Datum angeben.")
+        return today
+    if parsed > today:
+        out.fail("date", "Das Datum darf nicht in der Zukunft liegen.")
+    return parsed
+
+
+def _new_security(form: PurchaseForm, out: _Collector) -> Security:
+    name = form.name.strip()
+    if not name:
+        out.fail("name", "Bitte einen Namen angeben.")
+    if form.type not in SecurityType:
+        out.fail("type", "Bitte ETF oder Aktie wählen.")
+    isin = form.isin.strip().upper()
+    if not _ISIN_SHAPE.fullmatch(isin):
+        out.fail("isin", "Ungültige ISIN: zwei Buchstaben, neun Zeichen, eine Prüfziffer.")
+    elif not is_valid_isin(isin):
+        out.fail("isin", "Ungültige ISIN: Prüfziffer stimmt nicht.")
+    security_type = SecurityType(form.type) if form.type in SecurityType else SecurityType.ETF
+    return Security(None, isin, name, security_type)
+
+
+def _known_security_id(text: str, out: _Collector) -> int:
+    if text.strip().isdigit():
+        return int(text)
+    out.fail("security_id", UNKNOWN_SECURITY)
+    return NEW_SECURITY_ID
+
+
+def validate_purchase(
+    form: PurchaseForm, today: date
+) -> tuple[Purchase | None, Security | None, list[FieldError]]:
+    """Check a purchase; an empty security id asks for a new security from the form's fields."""
+    out = _Collector()
+    if form.security_id.strip():
+        security = None
+        security_id = _known_security_id(form.security_id, out)
+    else:
+        security = _new_security(form, out)
+        security_id = NEW_SECURITY_ID
+    purchase = Purchase(
+        id=None,
+        security_id=security_id,
+        date=_date(form.date, today, out),
+        quantity=_quantity(form.quantity, out),
+        price=_price(form.price, out),
+        costs=_costs(form.costs, out),
+        venue=form.venue.strip() or None,
+        note=form.note.strip() or None,
+    )
+    if out.errors:
+        return None, None, out.errors
+    return purchase, security, []

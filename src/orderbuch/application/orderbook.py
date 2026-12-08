@@ -1,0 +1,45 @@
+from collections.abc import Callable
+from dataclasses import replace
+
+from orderbuch.domain.model import PurchaseForm, Security
+from orderbuch.domain.ports import Clock, UnitOfWork
+from orderbuch.domain.validation import UNKNOWN_SECURITY, FieldError, validate_purchase
+from orderbuch.domain.valuation import OrderCost, PositionCost, order_cost
+
+
+class Orderbook:
+    def __init__(self, uow_factory: Callable[[], UnitOfWork], clock: Clock) -> None:
+        self._uow_factory = uow_factory
+        self._clock = clock
+
+    def record_purchase(self, form: PurchaseForm) -> int | list[FieldError]:
+        """Store a purchase and return the id of its security, or say why it was rejected."""
+        purchase, new_security, errors = validate_purchase(form, self._clock.today())
+        if purchase is None:
+            return errors
+        with self._uow_factory() as uow:
+            if new_security is not None:
+                security = uow.securities.by_isin(new_security.isin) or uow.securities.add(
+                    new_security
+                )
+            elif (known := uow.securities.get(purchase.security_id)) is not None:
+                security = known
+            else:
+                return [FieldError("security_id", UNKNOWN_SECURITY)]
+            assert security.id is not None  # noqa: S101 - a stored security always has an id
+            uow.purchases.add(replace(purchase, security_id=security.id))
+            return security.id
+
+    def securities(self) -> list[Security]:
+        with self._uow_factory() as uow:
+            return uow.securities.all()
+
+    def position(self, security_id: int) -> PositionCost | None:
+        """The security with its orders, newest first."""
+        with self._uow_factory() as uow:
+            security = uow.securities.get(security_id)
+            if security is None:
+                return None
+            purchases = uow.purchases.for_security(security_id)
+        orders = [OrderCost(p, order_cost(p)) for p in reversed(purchases)]
+        return PositionCost(security, orders)
