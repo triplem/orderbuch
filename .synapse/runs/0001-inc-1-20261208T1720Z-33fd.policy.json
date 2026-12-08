@@ -1,0 +1,42 @@
+{
+  "write": [
+    "<clone>/",
+    "<caches>/"
+  ],
+  "deny_write": [
+    "<clone>/.git/config",
+    "<clone>/.git/hooks/",
+    "<clone>/.git/commondir"
+  ],
+  "deny_read": [
+    "~/",
+    "~/.ssh/",
+    "<signingkey>",
+    "<agent-socket>",
+    "~/.git-credentials",
+    "~/.config/gh/",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.m2/settings.xml",
+    "~/.gradle/gradle.properties",
+    "~/.nuget/NuGet/NuGet.Config",
+    "~/.gnupg/",
+    "~/.aws/",
+    "~/.config/gcloud/",
+    "~/.kube/",
+    "~/.docker/",
+    "~/.claude/.credentials.json",
+    "<runtime>/",
+    "/tmp/",
+    "/tmp/ssh-*/",
+    "/var/tmp/",
+    "/dev/shm/"
+  ],
+  "hosts": [
+    "api.anthropic.com",
+    "files.pythonhosted.org",
+    "pypi.org"
+  ],
+  "image": ""
+}
