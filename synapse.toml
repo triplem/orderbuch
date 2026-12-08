@@ -17,4 +17,5 @@ paths = ["tests/**"]
 hosts = [
   "pypi.org",
   "files.pythonhosted.org",
+  "unpkg.com",
 ]

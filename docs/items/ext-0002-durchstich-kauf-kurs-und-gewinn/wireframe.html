@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0002: Durchstich Kauf, Kurs und Gewinn</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; background: #f4f4f4; }
+  h1 { font-size: 1.3rem; }
+  .screen { background: #fff; border: 1px solid #bbb; border-radius: 6px; padding: 1rem 1.25rem; margin: 0 0 2rem; max-width: 960px; }
+  .screen > .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #777; margin-bottom: .5rem; }
+  nav { border-bottom: 1px solid #ddd; padding-bottom: .5rem; margin-bottom: 1rem; }
+  nav span { margin-right: 1.25rem; text-decoration: underline; color: #1a4fa0; }
+  nav b { margin-right: 1.25rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { border-bottom: 1px solid #e3e3e3; padding: .35rem .5rem; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #fafafa; }
+  tr.sum td { font-weight: bold; border-top: 2px solid #999; }
+  .pos { color: #1b7a2b; } .neg { color: #b3261e; }
+  .btn { display: inline-block; border: 1px solid #1a4fa0; color: #1a4fa0; border-radius: 4px; padding: .3rem .8rem; margin: .5rem .5rem 0 0; }
+  .btn.primary { background: #1a4fa0; color: #fff; }
+  form .row { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem; align-items: center; margin: .4rem 0; }
+  .field { border: 1px solid #999; border-radius: 3px; padding: .25rem .4rem; min-height: 1.2rem; background: #fff; }
+  .field.err { border-color: #b3261e; background: #fdf0ef; }
+  .msg { grid-column: 2; color: #b3261e; font-size: .85rem; margin-top: -.25rem; }
+  .note { color: #666; font-size: .85rem; }
+  .empty { border: 1px dashed #aaa; padding: 1.5rem; text-align: center; color: #666; }
+  .tag { font-size: .75rem; border: 1px solid #999; border-radius: 3px; padding: 0 .3rem; color: #555; }
+  .stale { color: #8a5a00; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem 1.5rem; margin: .75rem 0 1rem; font-size: .95rem; }
+  .facts div span { display: block; color: #777; font-size: .75rem; }
+</style>
+</head>
+<body>
+<h1>Wireframe ext-0002: Durchstich Kauf, Kurs und Gewinn</h1>
+<p class="note">Statische Skizze der Seiten von ext-0002. Die Zahlen stammen aus dem Beispiel der Akzeptanzkriterien und einer erfundenen zweiten Position.</p>
+
+<!-- 1 Depotübersicht -->
+<div class="screen">
+  <div class="label">1 · Depotübersicht (Startseite), AC-8</div>
+  <nav><b>Depot</b><span>Kauf erfassen</span></nav>
+  <table>
+    <tr><th>Wertpapier</th><th>Stück</th><th>Aktueller Kurs (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th></tr>
+    <tr><td><span style="text-decoration:underline;color:#1a4fa0">Beispiel-Aktie</span> <span class="tag">Aktie</span></td><td>20</td><td>45,00 <span class="tag">Order</span></td><td>1.000,00</td><td>900,00</td><td class="neg">−100,00</td><td class="neg">−10,00</td></tr>
+    <tr><td><span style="text-decoration:underline;color:#1a4fa0">Welt-ETF</span> <span class="tag">ETF</span></td><td>15</td><td>130,00 <span class="tag">manuell</span></td><td>1.602,00</td><td>1.950,00</td><td class="pos">348,00</td><td class="pos">21,72</td></tr>
+    <tr class="sum"><td>Summe</td><td></td><td></td><td>2.602,00</td><td>2.850,00</td><td class="pos">248,00</td><td class="pos">9,53</td></tr>
+  </table>
+  <p class="note">Nach Name sortiert. Gewinn (%) der Summe = 248,00 / 2.602,00, nicht der Mittelwert der Zeilen.</p>
+  <span class="btn primary">Kauf erfassen</span>
+</div>
+
+<!-- 1b leerer Zustand -->
+<div class="screen">
+  <div class="label">1b · Depotübersicht, leerer Zustand</div>
+  <nav><b>Depot</b><span>Kauf erfassen</span></nav>
+  <div class="empty">Noch keine Käufe erfasst.<br><span class="btn primary">Ersten Kauf erfassen</span></div>
+</div>
+
+<!-- 2 Kauf erfassen -->
+<div class="screen">
+  <div class="label">2 · Kauf erfassen, AC-1</div>
+  <nav><span>Depot</span><b>Kauf erfassen</b></nav>
+  <form>
+    <div class="row"><label>Wertpapier</label><div class="field">Welt-ETF (IE00B4L5Y983) ▾ &nbsp;|&nbsp; oder: Neues Wertpapier</div></div>
+    <p class="note">Bei „Neues Wertpapier“ erscheinen:</p>
+    <div class="row"><label>Name *</label><div class="field">&nbsp;</div></div>
+    <div class="row"><label>Typ *</label><div class="field">ETF ▾ / Aktie</div></div>
+    <div class="row"><label>ISIN *</label><div class="field">&nbsp;</div></div>
+    <div class="row"><label>Datum *</label><div class="field">TT.MM.JJJJ</div></div>
+    <div class="row"><label>Stück *</label><div class="field">ganze Zahl</div></div>
+    <div class="row"><label>Kaufkurs (€) *</label><div class="field">&nbsp;</div></div>
+    <div class="row"><label>Kosten (€)</label><div class="field">0,00</div></div>
+    <div class="row"><label>Handelsplatz</label><div class="field">&nbsp;</div></div>
+    <div class="row"><label>Notiz</label><div class="field">&nbsp;</div></div>
+    <span class="btn primary">Speichern</span><span class="btn">Abbrechen</span>
+  </form>
+</div>
+
+<!-- 2b Fehlerzustand -->
+<div class="screen">
+  <div class="label">2b · Kauf erfassen, Fehlerzustand, AC-2 und AC-3</div>
+  <nav><span>Depot</span><b>Kauf erfassen</b></nav>
+  <p class="neg">Der Kauf wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
+  <form>
+    <div class="row"><label>ISIN *</label><div class="field err">IE00B4L5Y98X</div></div>
+    <div class="msg">Ungültige ISIN: Prüfziffer stimmt nicht.</div>
+    <div class="row"><label>Datum *</label><div class="field err">01.01.2030</div></div>
+    <div class="msg">Das Datum darf nicht in der Zukunft liegen.</div>
+    <div class="row"><label>Stück *</label><div class="field err">0,5</div></div>
+    <div class="msg">Nur ganze Stück sind erlaubt.</div>
+    <div class="row"><label>Kaufkurs (€) *</label><div class="field err">0</div></div>
+    <div class="msg">Der Kaufkurs muss größer als 0 sein.</div>
+    <div class="row"><label>Kosten (€)</label><div class="field err">−1,00</div></div>
+    <div class="msg">Die Kosten dürfen nicht negativ sein.</div>
+    <span class="btn primary">Speichern</span><span class="btn">Abbrechen</span>
+  </form>
+</div>
+
+<!-- 3 Position -->
+<div class="screen">
+  <div class="label">3 · Position, AC-4 bis AC-7</div>
+  <nav><span>Depot</span><span>Kauf erfassen</span></nav>
+  <h2 style="font-size:1.1rem;margin:.25rem 0">Welt-ETF <span class="tag">ETF</span> <span class="note">IE00B4L5Y983</span></h2>
+  <div class="facts">
+    <div><span>Stück</span>15</div>
+    <div><span>Ø-Einstandskurs</span>106,80 €</div>
+    <div><span>Aktueller Kurs</span>130,00 € · 05.12.2026 · <span class="tag">manuell</span></div>
+    <div><span>Einstand</span>1.602,00 €</div>
+    <div><span>Marktwert</span>1.950,00 €</div>
+    <div><span>Gewinn</span><span class="pos" style="display:inline;font-size:.95rem;color:#1b7a2b">348,00 € · 21,72 %</span></div>
+  </div>
+
+  <h3 style="font-size:1rem">Orders</h3>
+  <table>
+    <tr><th>Datum</th><th>Stück</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th></tr>
+    <tr><td>01.08.2025</td><td>5</td><td>120,00</td><td>1,00</td><td>601,00</td><td>650,00</td><td class="pos">49,00</td><td class="pos">8,15</td></tr>
+    <tr><td>01.02.2025</td><td>10</td><td>100,00</td><td>1,00</td><td>1.001,00</td><td>1.300,00</td><td class="pos">299,00</td><td class="pos">29,87</td></tr>
+  </table>
+  <p class="note">Neueste Order oben.</p>
+
+  <h3 style="font-size:1rem">Kurs eintragen</h3>
+  <form>
+    <div class="row"><label>Datum *</label><div class="field">TT.MM.JJJJ</div></div>
+    <div class="row"><label>Kurs (€) *</label><div class="field">&nbsp;</div></div>
+    <span class="btn primary">Kurs speichern</span>
+  </form>
+  <p class="note">Ein zweiter Kurs am selben Datum ersetzt den ersten. Ohne manuellen Kurs gilt der Kaufkurs der jüngsten Order, angezeigt als <span class="tag">Order</span>.</p>
+</div>
+
+</body>
+</html>
