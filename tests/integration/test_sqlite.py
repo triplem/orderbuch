@@ -1,0 +1,106 @@
+import sqlite3
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
+from orderbuch.domain.model import Purchase, Security, SecurityType
+
+WELT_ETF = Security(None, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
+
+
+def _purchase(security_id: int) -> Purchase:
+    return Purchase(
+        None,
+        security_id,
+        date(2025, 2, 1),
+        10,
+        Decimal("100.10"),
+        Decimal("0.995"),
+        "Xetra",
+        "erste",
+    )
+
+
+def test_security_and_purchase_survive_reopening(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        purchase = uow.purchases.add(_purchase(security.id))
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        assert uow.securities.all() == [security]
+        assert uow.securities.get(security.id) == security
+        assert uow.securities.by_isin("IE00B4L5Y983") == security
+        [read] = uow.purchases.for_security(security.id)
+    conn.close()
+
+    assert read == purchase
+    assert read.id is not None
+    assert str(read.price) == "100.10"
+    assert str(read.costs) == "0.995"
+
+
+def test_schema_has_user_version_1(connection: sqlite3.Connection) -> None:
+    assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+
+
+def test_duplicate_isin_is_rejected(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        uow.securities.add(WELT_ETF)
+
+    with pytest.raises(sqlite3.IntegrityError), SqliteUnitOfWork(connection) as uow:
+        uow.securities.add(WELT_ETF)
+
+
+def _add_and_fail(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        uow.securities.add(WELT_ETF)
+        raise RuntimeError
+
+
+def test_failed_unit_of_work_is_rolled_back(connection: sqlite3.Connection) -> None:
+    with pytest.raises(RuntimeError):
+        _add_and_fail(connection)
+
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.securities.all() == []
+
+
+def test_unknown_security_reads_as_none(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.securities.get(1) is None
+        assert uow.securities.by_isin("IE00B4L5Y983") is None
+        assert uow.purchases.for_security(1) == []
+
+
+def test_purchases_are_read_in_date_order(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        later = uow.purchases.add(
+            Purchase(None, security.id, date(2025, 8, 1), 5, Decimal(120), Decimal(1), None, None)
+        )
+        earlier = uow.purchases.add(_purchase(security.id))
+
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.purchases.for_security(security.id) == [earlier, later]
+
+
+def test_path_that_is_no_database_file_raises(tmp_path: Path) -> None:
+    with pytest.raises(sqlite3.Error):
+        open_database(tmp_path)
+
+
+def test_file_that_is_no_database_raises(tmp_path: Path) -> None:
+    path = tmp_path / "notiz.txt"
+    path.write_text("keine Datenbank, sondern Text" * 100)
+
+    with pytest.raises(sqlite3.DatabaseError):
+        open_database(path)

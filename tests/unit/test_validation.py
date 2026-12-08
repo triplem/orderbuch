@@ -1,0 +1,166 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from conftest import FormFactory
+
+from orderbuch.domain.model import Purchase, Security, SecurityType
+from orderbuch.domain.validation import (
+    FieldError,
+    is_valid_isin,
+    parse_decimal,
+    parse_quantity,
+    validate_purchase,
+)
+
+
+def test_isin_with_correct_check_digit_is_valid() -> None:
+    assert is_valid_isin("IE00B4L5Y983")
+    assert is_valid_isin("DE0005140008")
+
+
+def test_isin_with_wrong_check_digit_is_invalid() -> None:
+    assert not is_valid_isin("IE00B4L5Y984")
+
+
+@pytest.mark.parametrize(
+    "text", ["", "IE00B4L5Y98", "IE00B4L5Y98X", "1E00B4L5Y983", "ie00b4l5y983"]
+)
+def test_isin_with_wrong_format_is_invalid(text: str) -> None:
+    assert not is_valid_isin(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("100", "100"),
+        ("100,50", "100.50"),
+        ("100.50", "100.50"),
+        ("1.234,56", "1234.56"),
+        ("1,234.56", "1234.56"),
+        (" 0,001 ", "0.001"),
+        ("-1,00", "-1.00"),
+        ("\N{MINUS SIGN}1,00", "-1.00"),
+    ],
+)
+def test_parse_decimal_reads_comma_point_and_both(text: str, expected: str) -> None:
+    result = parse_decimal(text)
+    assert result is not None
+    assert str(result) == expected
+
+
+@pytest.mark.parametrize("text", ["", "abc", "1,2,3", "NaN", "Infinity", "1e5", ","])
+def test_parse_decimal_rejects_non_numbers(text: str) -> None:
+    assert parse_decimal(text) is None
+
+
+def test_parse_quantity_reads_whole_positive_numbers() -> None:
+    assert parse_quantity("10") == 10
+    assert parse_quantity(" 5 ") == 5
+
+
+@pytest.mark.parametrize("text", ["0,5", "0", "-1", "", "zehn", "1.5"])
+def test_parse_quantity_rejects_fractions_zero_and_negatives(text: str) -> None:
+    assert parse_quantity(text) is None
+
+
+def test_valid_purchase_of_new_security(purchase_form: FormFactory, today: date) -> None:
+    purchase, security, errors = validate_purchase(purchase_form(), today)
+
+    assert errors == []
+    assert security == Security(None, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
+    assert purchase is not None
+    assert purchase.date == date(2025, 2, 1)
+    assert purchase.quantity == 10
+    assert purchase.price == Decimal("100.00")
+    assert purchase.costs == Decimal("1.00")
+    assert purchase.venue == "Xetra"
+    assert purchase.note is None
+
+
+def test_valid_purchase_of_known_security_ignores_the_new_security_fields(
+    purchase_form: FormFactory, today: date
+) -> None:
+    form = purchase_form(security_id="7", name="", type="", isin="", costs="", venue="")
+    purchase, security, errors = validate_purchase(form, today)
+
+    assert errors == []
+    assert security is None
+    assert purchase == Purchase(
+        None, 7, date(2025, 2, 1), 10, Decimal("100.00"), Decimal(0), None, None
+    )
+
+
+def test_german_date_and_lower_case_isin_are_accepted(
+    purchase_form: FormFactory, today: date
+) -> None:
+    form = purchase_form(date="01.02.2025", isin=" ie00b4l5y983 ", type="AKTIE")
+    purchase, security, errors = validate_purchase(form, today)
+
+    assert errors == []
+    assert purchase is not None
+    assert purchase.date == date(2025, 2, 1)
+    assert security is not None
+    assert security.isin == "IE00B4L5Y983"
+    assert security.type is SecurityType.AKTIE
+
+
+def test_today_is_not_in_the_future(purchase_form: FormFactory, today: date) -> None:
+    _, _, errors = validate_purchase(purchase_form(date=today.isoformat()), today)
+    assert errors == []
+
+
+def _errors(purchase_form: FormFactory, today: date, **changes: str) -> dict[str, str]:
+    purchase, security, errors = validate_purchase(purchase_form(**changes), today)
+    assert purchase is None
+    assert security is None
+    return {e.field: e.message for e in errors}
+
+
+@pytest.mark.parametrize(
+    ("field", "text", "message"),
+    [
+        ("date", "2026-12-09", "Das Datum darf nicht in der Zukunft liegen."),
+        ("date", "01.01.2030", "Das Datum darf nicht in der Zukunft liegen."),
+        ("date", "", "Bitte ein gültiges Datum angeben."),
+        ("date", "31.02.2025", "Bitte ein gültiges Datum angeben."),
+        ("quantity", "0,5", "Nur ganze Stück sind erlaubt."),
+        ("quantity", "0", "Die Stückzahl muss größer als 0 sein."),
+        ("quantity", "-1", "Die Stückzahl muss größer als 0 sein."),
+        ("quantity", "zehn", "Bitte eine ganze Zahl angeben."),
+        ("price", "0", "Der Kaufkurs muss größer als 0 sein."),
+        ("price", "-5", "Der Kaufkurs muss größer als 0 sein."),
+        ("price", "", "Bitte einen Kaufkurs angeben."),
+        ("price", "abc", "Bitte einen Betrag angeben, etwa 100,00."),
+        ("costs", "-1,00", "Die Kosten dürfen nicht negativ sein."),
+        ("costs", "abc", "Bitte einen Betrag angeben, etwa 100,00."),
+        ("isin", "IE00B4L5Y98X", "Ungültige ISIN: Prüfziffer stimmt nicht."),
+        ("isin", "IE00B4L5Y984", "Ungültige ISIN: Prüfziffer stimmt nicht."),
+        ("isin", "IE00B4", "Ungültige ISIN: zwei Buchstaben, neun Zeichen, eine Prüfziffer."),
+        ("name", " ", "Bitte einen Namen angeben."),
+        ("type", "ANLEIHE", "Bitte ETF oder Aktie wählen."),
+        ("security_id", "abc", "Bitte ein Wertpapier wählen."),
+    ],
+)
+def test_invalid_field_is_named_with_its_reason(
+    purchase_form: FormFactory, today: date, field: str, text: str, message: str
+) -> None:
+    assert _errors(purchase_form, today, **{field: text}) == {field: message}
+
+
+def test_every_invalid_field_is_reported_at_once(purchase_form: FormFactory, today: date) -> None:
+    errors = _errors(
+        purchase_form,
+        today,
+        isin="IE00B4L5Y98X",
+        date="01.01.2030",
+        quantity="0,5",
+        price="0",
+        costs="-1",
+    )
+    assert set(errors) == {"isin", "date", "quantity", "price", "costs"}
+
+
+def test_field_error_carries_field_and_message() -> None:
+    error = FieldError("price", "Der Kaufkurs muss größer als 0 sein.")
+    assert (error.field, error.message) == ("price", "Der Kaufkurs muss größer als 0 sein.")
