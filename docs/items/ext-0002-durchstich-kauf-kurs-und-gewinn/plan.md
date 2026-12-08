@@ -33,6 +33,7 @@ increments:
   - src/orderbuch/adapters/web/app.py
   - src/orderbuch/adapters/web/templates/**
   - src/orderbuch/adapters/web/static/htmx.min.js
+  - tests/conftest.py
   - tests/unit/**
   - tests/integration/**
   - tests/web/**
@@ -47,6 +48,7 @@ increments:
   - src/orderbuch/adapters/web/app.py
   - src/orderbuch/adapters/web/format.py
   - src/orderbuch/adapters/web/templates/**
+  - tests/conftest.py
   - tests/unit/**
   - tests/web/**
 - id: INC-3
@@ -63,6 +65,7 @@ increments:
   - src/orderbuch/adapters/sqlite/*.py
   - src/orderbuch/adapters/web/app.py
   - src/orderbuch/adapters/web/templates/**
+  - tests/conftest.py
   - tests/unit/**
   - tests/integration/**
   - tests/web/**
@@ -76,6 +79,7 @@ increments:
   - src/orderbuch/application/orderbook.py
   - src/orderbuch/adapters/web/app.py
   - src/orderbuch/adapters/web/templates/**
+  - tests/conftest.py
   - tests/unit/**
   - tests/web/**
 ---
