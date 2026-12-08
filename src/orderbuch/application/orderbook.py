@@ -4,7 +4,7 @@ from dataclasses import replace
 from orderbuch.domain.model import PurchaseForm, Security
 from orderbuch.domain.ports import Clock, UnitOfWork
 from orderbuch.domain.validation import UNKNOWN_SECURITY, FieldError, validate_purchase
-from orderbuch.domain.valuation import OrderCost, PositionCost, order_cost
+from orderbuch.domain.valuation import PositionValue, value_position
 
 
 class Orderbook:
@@ -34,12 +34,10 @@ class Orderbook:
         with self._uow_factory() as uow:
             return uow.securities.all()
 
-    def position(self, security_id: int) -> PositionCost | None:
-        """The security with its orders, newest first."""
+    def position(self, security_id: int) -> PositionValue | None:
         with self._uow_factory() as uow:
             security = uow.securities.get(security_id)
             if security is None:
                 return None
             purchases = uow.purchases.for_security(security_id)
-        orders = [OrderCost(p, order_cost(p)) for p in reversed(purchases)]
-        return PositionCost(security, orders)
+        return value_position(security, purchases)
