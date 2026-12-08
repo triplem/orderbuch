@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
-from orderbuch.domain.model import Purchase, Security, SecurityType
+from orderbuch.domain.model import ManualPrice, Purchase, Security, SecurityType
 
 WELT_ETF = Security(None, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
 
@@ -91,6 +91,47 @@ def test_purchases_are_read_in_date_order(connection: sqlite3.Connection) -> Non
 
     with SqliteUnitOfWork(connection) as uow:
         assert uow.purchases.for_security(security.id) == [earlier, later]
+
+
+def test_second_manual_price_of_a_day_replaces_the_first_and_survives_reopening(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        uow.prices.upsert_manual(ManualPrice(security.id, date(2026, 12, 5), Decimal("129.5")))
+    with SqliteUnitOfWork(conn) as uow:
+        uow.prices.upsert_manual(ManualPrice(security.id, date(2026, 12, 5), Decimal("130.00")))
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        prices = uow.prices.for_security(security.id)
+    rows = conn.execute("SELECT COUNT(*) FROM price").fetchone()
+    conn.close()
+
+    assert prices == [ManualPrice(security.id, date(2026, 12, 5), Decimal("130.00"))]
+    assert str(prices[0].price) == "130.00"
+    assert rows == (1,)
+
+
+def test_manual_prices_are_kept_per_day_and_security(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        first = uow.securities.add(WELT_ETF)
+        other = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.AKTIE))
+        assert first.id is not None
+        assert other.id is not None
+        later = ManualPrice(first.id, date(2026, 12, 5), Decimal(130))
+        earlier = ManualPrice(first.id, date(2026, 11, 2), Decimal(125))
+        uow.prices.upsert_manual(later)
+        uow.prices.upsert_manual(earlier)
+        uow.prices.upsert_manual(ManualPrice(other.id, date(2026, 12, 5), Decimal(20)))
+
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.prices.for_security(first.id) == [earlier, later]
+        assert uow.prices.for_security(99) == []
 
 
 def test_path_that_is_no_database_file_raises(tmp_path: Path) -> None:

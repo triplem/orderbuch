@@ -3,15 +3,22 @@ from decimal import Decimal
 
 import pytest
 
-from orderbuch.domain.model import PriceOrigin, PricePoint, Purchase, Security, SecurityType
+from orderbuch.domain.model import (
+    ManualPrice,
+    PriceOrigin,
+    PricePoint,
+    Purchase,
+    Security,
+    SecurityType,
+)
 from orderbuch.domain.valuation import current_price, order_cost, value_order, value_position
 
 WELT_ETF = Security(1, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
 ORDER_1 = Purchase(1, 1, date(2025, 2, 1), 10, Decimal("100.00"), Decimal("1.00"), None, None)
 ORDER_2 = Purchase(2, 1, date(2025, 8, 1), 5, Decimal("120.00"), Decimal("1.00"), None, None)
 PRICE = Decimal("130.00")
-# The price of AC-6 and AC-7; manual prices are recorded from INC-3 on.
-AT_130 = PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUELL)
+# The price of AC-6 and AC-7.
+AT_130 = ManualPrice(1, date(2026, 12, 5), PRICE)
 
 
 def test_cost_of_an_order_is_quantity_times_price_plus_costs() -> None:
@@ -24,7 +31,7 @@ def test_cost_keeps_full_precision() -> None:
 
 
 def test_current_price_without_manual_prices_is_the_price_of_the_newest_order() -> None:
-    assert current_price([ORDER_2, ORDER_1]) == PricePoint(
+    assert current_price([], [ORDER_2, ORDER_1]) == PricePoint(
         date(2025, 8, 1), Decimal("120.00"), PriceOrigin.ORDER
     )
 
@@ -32,14 +39,42 @@ def test_current_price_without_manual_prices_is_the_price_of_the_newest_order() 
 def test_current_price_on_the_same_day_is_the_order_recorded_last() -> None:
     later = Purchase(3, 1, date(2025, 8, 1), 1, Decimal("121.50"), Decimal(0), None, None)
 
-    point = current_price([ORDER_1, ORDER_2, later])
+    point = current_price([], [ORDER_1, ORDER_2, later])
 
     assert point is not None
     assert point.price == Decimal("121.50")
 
 
 def test_current_price_without_orders_is_none() -> None:
-    assert current_price([]) is None
+    assert current_price([], []) is None
+
+
+def test_current_price_is_the_manual_price_with_the_newest_date() -> None:
+    older = ManualPrice(1, date(2026, 11, 1), Decimal("125.00"))
+
+    assert current_price([AT_130, older], [ORDER_1, ORDER_2]) == PricePoint(
+        date(2026, 12, 5), PRICE, PriceOrigin.MANUELL
+    )
+
+
+def test_manual_price_beats_the_order_price_of_the_same_day() -> None:
+    same_day = ManualPrice(1, ORDER_2.date, Decimal("118.00"))
+
+    assert current_price([same_day], [ORDER_1, ORDER_2]) == PricePoint(
+        ORDER_2.date, Decimal("118.00"), PriceOrigin.MANUELL
+    )
+
+
+def test_later_order_price_beats_an_older_manual_price() -> None:
+    older = ManualPrice(1, date(2025, 3, 1), Decimal("105.00"))
+
+    assert current_price([older], [ORDER_1, ORDER_2]) == PricePoint(
+        ORDER_2.date, Decimal("120.00"), PriceOrigin.ORDER
+    )
+
+
+def test_manual_price_without_orders_is_the_current_price() -> None:
+    assert current_price([AT_130], []) == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUELL)
 
 
 def test_value_of_order_1_at_130() -> None:
@@ -69,7 +104,7 @@ def test_value_of_an_order_with_a_loss_is_negative() -> None:
 
 
 def test_value_of_the_position_at_130() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], AT_130)
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130])
 
     assert position.security == WELT_ETF
     assert position.quantity == 15
@@ -78,18 +113,18 @@ def test_value_of_the_position_at_130() -> None:
     assert position.market == Decimal("1950.00")
     assert position.gain == Decimal("348.00")
     assert position.gain_pct == Decimal("348.00") / Decimal("1602.00")
-    assert position.price == AT_130
+    assert position.price == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUELL)
 
 
 def test_position_gain_pct_is_weighted_by_cost_not_the_mean_of_the_orders() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], AT_130)
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130])
 
     mean = sum((o.gain_pct for o in position.orders), Decimal(0)) / 2
     assert position.gain_pct != mean
 
 
 def test_position_without_manual_price_uses_the_newest_order() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [])
 
     assert position.price == PricePoint(date(2025, 8, 1), Decimal("120.00"), PriceOrigin.ORDER)
     assert position.market == Decimal("1800.00")
@@ -97,7 +132,7 @@ def test_position_without_manual_price_uses_the_newest_order() -> None:
 
 
 def test_position_lists_its_orders_newest_first() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], AT_130)
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130])
 
     assert [o.purchase for o in position.orders] == [ORDER_2, ORDER_1]
     assert [o.market for o in position.orders] == [Decimal("650.00"), Decimal("1300.00")]
@@ -105,4 +140,4 @@ def test_position_lists_its_orders_newest_first() -> None:
 
 def test_position_without_orders_cannot_be_valued() -> None:
     with pytest.raises(ValueError, match="Kauf"):
-        value_position(WELT_ETF, [])
+        value_position(WELT_ETF, [], [AT_130])

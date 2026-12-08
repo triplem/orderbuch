@@ -62,3 +62,34 @@ def test_invalid_purchase_saves_nothing(orderbook: Orderbook, purchase_form: For
 
 def test_position_of_unknown_security_is_none(orderbook: Orderbook) -> None:
     assert orderbook.position(1) is None
+
+
+def test_record_price_values_the_position_at_that_price(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+
+    assert orderbook.record_price(security_id, "2026-12-05", "130,00") == []
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.price.price == Decimal("130.00")
+    assert position.market == Decimal("1300.00")
+
+
+def test_invalid_price_is_rejected(orderbook: Orderbook, purchase_form: FormFactory) -> None:
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+
+    result = orderbook.record_price(security_id, "2026-12-05", "0")
+
+    assert result == [FieldError("price", "Der Kurs muss größer als 0 sein.")]
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.price.price == Decimal("100.00")
+
+
+def test_price_of_unknown_security_is_rejected(orderbook: Orderbook) -> None:
+    assert orderbook.record_price(1, "2026-12-05", "130,00") == [
+        FieldError("security_id", "Bitte ein Wertpapier wählen.")
+    ]
