@@ -1,0 +1,106 @@
+[project]
+name = "orderbuch"
+version = "0.1.0"
+description = "Persönliches Orderbuch für ETFs und Aktien"
+requires-python = ">=3.14,<3.15"
+dependencies = []
+
+[project.scripts]
+orderbuch = "orderbuch.main:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.poe.tasks]
+lock = "uv lock --check"
+fmt = "ruff format --check ."
+lint = "ruff check ."
+types = "mypy --strict src tests"
+arch = "lint-imports"
+dup = "pylint --disable=all --enable=duplicate-code src tests"
+dead = "vulture src tests vulture_allowlist.py --min-confidence 80"
+test = "pytest"
+check = ["lock", "fmt", "lint", "types", "arch", "dup", "dead", "test"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "N", "RUF", "PT", "S", "DTZ", "PL", "C90"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-branches = 12
+max-statements = 50
+max-args = 6
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.importlinter]
+root_package = "orderbuch"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: main -> adapters -> application -> domain (ADR-0002)"
+type = "layers"
+layers = [
+    "orderbuch.main",
+    "orderbuch.adapters",
+    "orderbuch.application",
+    "orderbuch.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not import one another (ADR-0002)"
+type = "independence"
+modules = [
+    "orderbuch.adapters.web",
+    "orderbuch.adapters.sqlite",
+    "orderbuch.adapters.prices",
+    "orderbuch.adapters.pdf",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and application use no technology (ADR-0002)"
+type = "forbidden"
+source_modules = ["orderbuch.domain", "orderbuch.application"]
+forbidden_modules = [
+    "fastapi",
+    "starlette",
+    "sqlite3",
+    "pdfplumber",
+    "httpx",
+    "requests",
+    "urllib",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=orderbuch --cov-branch --cov-fail-under=80"
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.pylint.similarities]
+min-similarity-lines = 8
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "poethepoet>=0.49.0",
+    "pylint>=4.1.5",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+    "vulture>=2.16",
+]
