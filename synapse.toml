@@ -19,3 +19,8 @@ hosts = [
   "files.pythonhosted.org",
   "unpkg.com",
 ]
+
+# Limits of every agent run (default 25 turns); raised for ext-0002 INC-1,
+# which stopped at 26 turns.
+[run]
+max_turns = 50
