@@ -1,26 +1,8 @@
 {% extends "base.html" %}
 {% set security = position.security %}
-{% set price = position.price %}
-{% macro gain_class(value) %}{{ "pos" if value > 0 else "neg" if value < 0 else "" }}{% endmacro %}
 {% block title %}{{ security.name }} · Orderbuch{% endblock %}
 {% block content %}
 <h1>{{ security.name }} <span class="tag">{{ "Aktie" if security.type == "AKTIE" else "ETF" }}</span>
   <span class="note">{{ security.isin }}</span></h1>
-<div class="facts">
-  <div><span>Stück</span>{{ position.quantity }}</div>
-  <div><span>Ø-Einstandskurs</span>{{ position.avg_cost|eur }} €</div>
-  <div><span>Aktueller Kurs</span>{{ price.price|eur }} € · {{ price.date|german_date }} · <span class="tag">{{ "manuell" if price.origin == "MANUELL" else "Order" }}</span></div>
-  <div><span>Einstand</span>{{ position.cost|eur }} €</div>
-  <div><span>Marktwert</span>{{ position.market|eur }} €</div>
-  <div><span>Gewinn</span><b class="{{ gain_class(position.gain) }}">{{ position.gain|eur }} € · {{ position.gain_pct|pct }} %</b></div>
-</div>
-<h2>Orders</h2>
-<table>
-  <tr><th>Datum</th><th>Stück</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Handelsplatz</th><th>Notiz</th></tr>
-  {% for order in position.orders %}
-  {% set p = order.purchase %}
-  <tr><td>{{ p.date|german_date }}</td><td>{{ p.quantity }}</td><td>{{ p.price|eur }}</td><td>{{ p.costs|eur }}</td><td>{{ order.cost|eur }}</td><td>{{ order.market|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain_pct|pct }}</td><td>{{ p.venue or "" }}</td><td>{{ p.note or "" }}</td></tr>
-  {% endfor %}
-</table>
-<p class="note">Neueste Order oben. Ohne manuellen Kurs gilt der Kaufkurs der jüngsten Order, angezeigt als <span class="tag">Order</span>.</p>
+{% include "_position_body.html" %}
 {% endblock %}
