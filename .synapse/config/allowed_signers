@@ -1,0 +1,5 @@
+# Keys whose signatures count as approvals (ADR-0002 of synapSDLC), in
+# Git's allowed signers format: one line "<e-mail> <public key>" each.
+# synapse reads this file from the target branch, so a change takes
+# effect only after it is merged.
+160079+triplem@users.noreply.github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDdG+Oa5C9SyWqo+gQ7tN0wr/BL0Xjv77Y9hJJDey4tY

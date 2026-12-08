@@ -1,0 +1,12 @@
+#!/bin/sh
+# synapse commit-msg hook (ADR-0004 of synapSDLC). Active only during an
+# agent run, when synapse run sets SYNAPSE_RUN; otherwise it does nothing.
+[ -n "$SYNAPSE_RUN" ] || exit 0
+if git interpret-trailers --parse "$1" |
+	grep -qiE '^(Signed-off-by|Role|Approved-by|Test-first):'; then
+	echo "synapse: agent commits must not carry Signed-off-by, Role, Approved-by or Test-first" >&2
+	exit 1
+fi
+exec git interpret-trailers --in-place --if-exists replace \
+	--trailer "Assisted-by: ${SYNAPSE_ASSISTED_BY:?is not set}" \
+	--trailer "Agent-Run: $SYNAPSE_RUN" "$1"

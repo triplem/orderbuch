@@ -1,0 +1,10 @@
+# Who holds which role (ADR-0003 of synapSDLC). Each role lists signer
+# principals from allowed_signers; a role with an empty list is invalid.
+# synapse reads this file from the target branch.
+
+[roles]
+product-owner = ["160079+triplem@users.noreply.github.com"]
+architect     = ["160079+triplem@users.noreply.github.com"]
+security      = ["160079+triplem@users.noreply.github.com"]
+code-reviewer = ["160079+triplem@users.noreply.github.com"]
+maintainer    = ["160079+triplem@users.noreply.github.com"]
