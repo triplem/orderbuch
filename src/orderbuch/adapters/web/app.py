@@ -1,5 +1,4 @@
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Annotated, cast
 
@@ -9,17 +8,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
+from orderbuch.adapters.web.format import eur
 from orderbuch.application.orderbook import Orderbook
 from orderbuch.domain.model import PurchaseForm
 from orderbuch.domain.validation import FieldError
 
 _HERE = Path(__file__).parent
-_CENT = Decimal("0.01")
-
-
-def _eur(value: Decimal) -> str:
-    rounded = value.quantize(_CENT, rounding=ROUND_HALF_UP)
-    return f"{rounded:,.2f}".translate(str.maketrans(",.", ".,"))
 
 
 def _german_date(value: date) -> str:
@@ -27,7 +21,7 @@ def _german_date(value: date) -> str:
 
 
 _TEMPLATES = Jinja2Templates(directory=_HERE / "templates")
-_TEMPLATES.env.filters["eur"] = _eur
+_TEMPLATES.env.filters["eur"] = eur
 _TEMPLATES.env.filters["german_date"] = _german_date
 
 _EMPTY_FORM = PurchaseForm("", "", "ETF", "", "", "", "", "", "", "")
