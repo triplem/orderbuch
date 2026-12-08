@@ -39,7 +39,6 @@ Unter `tests/` sind `assert` (S101) und Magic Numbers (PLR2004) erlaubt.
   Änderung dieses ADR.
 - Ein `# noqa` oder `# type: ignore` nennt die Regel und braucht eine
   Begründung in der Zeile.
-  (agent's choice, to confirm)
 
 ## Alternatives considered
 
