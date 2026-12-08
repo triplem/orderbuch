@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from orderbuch.adapters.web.format import eur
+from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
 from orderbuch.domain.model import PurchaseForm
 from orderbuch.domain.validation import FieldError
@@ -22,6 +22,7 @@ def _german_date(value: date) -> str:
 
 _TEMPLATES = Jinja2Templates(directory=_HERE / "templates")
 _TEMPLATES.env.filters["eur"] = eur
+_TEMPLATES.env.filters["pct"] = pct
 _TEMPLATES.env.filters["german_date"] = _german_date
 
 _EMPTY_FORM = PurchaseForm("", "", "ETF", "", "", "", "", "", "", "")

@@ -9,6 +9,11 @@ class SecurityType(StrEnum):
     AKTIE = "AKTIE"
 
 
+class PriceOrigin(StrEnum):
+    MANUELL = "MANUELL"
+    ORDER = "ORDER"
+
+
 @dataclass(frozen=True)
 class Security:
     id: int | None
@@ -27,6 +32,13 @@ class Purchase:
     costs: Decimal
     venue: str | None
     note: str | None
+
+
+@dataclass(frozen=True)
+class PricePoint:
+    date: date
+    price: Decimal
+    origin: PriceOrigin
 
 
 @dataclass(frozen=True)
