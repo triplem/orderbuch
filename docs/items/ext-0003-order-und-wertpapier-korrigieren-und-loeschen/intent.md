@@ -6,7 +6,7 @@ title: 'Order und Wertpapier korrigieren und löschen'
 description: 'Kauforders korrigieren, einem anderen Wertpapier zuordnen und löschen sowie Name, Typ und ISIN eines Wertpapiers korrigieren; alle abgeleiteten Werte folgen sofort.'
 profile: full
 created: '2026-12-09T07:39:44+01:00'
-blast_radius: {files: 16, directories: 8, interfaces: ['HTTP-Routen der Oberfläche zum Bearbeiten und Löschen (nur 127.0.0.1)'], schemas: [], complexity: medium}
+blast_radius: {files: 24, directories: 8, interfaces: ['HTTP-Routen der Oberfläche zum Bearbeiten und Löschen (nur 127.0.0.1)', 'Englische Pfade für die Routen aus ext-0002'], schemas: [], complexity: medium}
 generated:
   by: 'human/triplem'
   at: '2026-12-09T07:39:44+01:00'
@@ -21,7 +21,9 @@ bei Bedarf einem anderen Wertpapier zu. Ich korrigiere Name, Typ und ISIN
 eines Wertpapiers. Ich lösche eine Kauforder nach einer Rückfrage.
 Einstand, Marktwert und Gewinn je Order, je Position und im Depot zeigen
 danach sofort die neuen Werte. Das Item setzt US-03 des Produkt-Intents
-„Persönliches Orderbuch für ETFs und Aktien“ für Kauforders um.
+„Persönliches Orderbuch für ETFs und Aktien“ für Kauforders um. Dabei
+bekommen alle Routen der Oberfläche englische Pfade, auch die aus
+ext-0002 (architect, 2026-12-10).
 
 ## Value
 
@@ -79,6 +81,11 @@ auswählbar.
 **AC-8** Given korrigierte und gelöschte Orders und Wertpapiere, when ich
 die Anwendung beende und neu starte, then sind alle Änderungen erhalten.
 
+**AC-9** Given die Anwendung, when ich Kauf erfassen, eine Position, das
+Eintragen eines Kurses oder eine der neuen Seiten aufrufe, then liegen
+sie unter den englischen Pfaden der Spec, und die alten deutschen Pfade
+aus ext-0002 (`/kauf`, `/positionen/…`) antworten mit 404.
+
 ## Out of scope
 
 - Verkaufsorders korrigieren oder löschen: die gibt es erst mit dem
@@ -95,16 +102,21 @@ die Anwendung beende und neu starte, then sind alle Änderungen erhalten.
 Das Item ergänzt die Schichten, die ext-0002 angelegt hat, um Ändern und
 Löschen; es folgt deren Mustern.
 
-- **Dateien und Verzeichnisse** (etwa 16 Dateien in 8 Verzeichnissen):
+- **Dateien und Verzeichnisse** (etwa 24 Dateien in 8 Verzeichnissen,
+  davon etwa 8 nur umbenannt):
   `src/orderbuch/domain/` (Ports für Ändern und Löschen, Validierung der
   Stammdaten, Modell), `src/orderbuch/application/orderbook.py`
   (Anwendungsfälle), `src/orderbuch/adapters/sqlite/repositories.py`
   (UPDATE und DELETE), `src/orderbuch/adapters/web/app.py` und Templates
-  der Position und neuer Formulare für Order und Wertpapier, Tests unter
-  `tests/unit/`, `tests/integration/` und `tests/web/`.
+  der Position und neuer Formulare für Order und Wertpapier, die
+  umbenannten Templates des Kaufformulars, Tests unter `tests/unit/`,
+  `tests/integration/` und `tests/web/` (die Web-Tests aus ext-0002
+  ziehen auf die neuen Pfade um), `vulture_allowlist.py` für die neuen
+  Routen.
 - **Schnittstellen:** neue HTTP-Routen der Oberfläche zum Bearbeiten und
-  Löschen von Orders und zum Bearbeiten von Wertpapieren, nur auf
-  127.0.0.1, kein öffentliches API.
+  Löschen von Orders und zum Bearbeiten von Wertpapieren; die Routen aus
+  ext-0002 ziehen auf englische Pfade um. Nur auf 127.0.0.1, kein
+  öffentliches API.
 - **Schemata:** keine Änderung. Die eindeutige ISIN steht schon im Schema
   von ext-0002; das Item ändert und löscht nur Zeilen in `security` und
   `trade`.
