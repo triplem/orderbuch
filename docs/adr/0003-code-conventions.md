@@ -33,9 +33,10 @@ fails the build:
 
 Unter `tests/` sind `assert` (S101) und Magic Numbers (PLR2004) erlaubt.
 
-**Sprache der Namen:** Bezeichner im Code, Pfade der HTTP-Routen,
-Dateinamen (auch von Templates und Tests), ids im HTML und Spaltennamen
-sind englisch; Texte, die Nutzer lesen (Beschriftungen, Meldungen), sind
+**Sprache der Namen:** Bezeichner im Code, Namen und Werte von Enums,
+in der Datendatei gespeicherte Werte, Pfade und Parameter der
+HTTP-Routen, Dateinamen (auch von Templates und Tests), ids im HTML und
+Spaltennamen sind englisch; Texte, die Nutzer lesen (Beschriftungen, Meldungen), sind
 deutsch.
 
 ## Consequences
@@ -58,3 +59,5 @@ deutsch.
 
 - 2026-12-10, ext-0003: Regel „Sprache der Namen“ ergänzt; Routen und
   Templates aus ext-0002 werden in ext-0003 umbenannt.
+- 2026-12-10, ext-0004: Regel nennt auch Werte von Enums, gespeicherte
+  Werte und Parameter der Routen.
