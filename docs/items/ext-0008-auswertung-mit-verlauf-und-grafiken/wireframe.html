@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0008: Auswertung mit Verlauf und Grafiken</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; background: #f4f4f4; }
+  h1 { font-size: 1.3rem; }
+  .screen { background: #fff; border: 1px solid #bbb; border-radius: 6px; padding: 1rem 1.25rem; margin: 0 0 2rem; max-width: 1000px; }
+  .screen > .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #777; margin-bottom: .5rem; }
+  nav { border-bottom: 1px solid #ddd; padding-bottom: .5rem; margin-bottom: 1rem; }
+  nav span { margin-right: 1.25rem; text-decoration: underline; color: #1a4fa0; }
+  nav b { margin-right: 1.25rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  th, td { border-bottom: 1px solid #e3e3e3; padding: .35rem .45rem; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #fafafa; }
+  tr.sum td { font-weight: bold; border-top: 2px solid #999; }
+  .pos { color: #1b7a2b; } .neg { color: #b3261e; }
+  .btn { display: inline-block; border: 1px solid #1a4fa0; color: #1a4fa0; border-radius: 4px; padding: .3rem .8rem; margin: .5rem .5rem 0 0; }
+  .btn.primary { background: #1a4fa0; color: #fff; }
+  .link { text-decoration: underline; color: #1a4fa0; margin-left: .5rem; }
+  .link.danger { color: #b3261e; }
+  form .row { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem; align-items: center; margin: .4rem 0; }
+  .field { border: 1px solid #999; border-radius: 3px; padding: .25rem .4rem; min-height: 1.2rem; background: #fff; }
+  .field.err { border-color: #b3261e; background: #fdf0ef; }
+  .msg { grid-column: 2; color: #b3261e; font-size: .85rem; margin-top: -.25rem; }
+  .note { color: #666; font-size: .85rem; }
+  .tag { font-size: .75rem; border: 1px solid #999; border-radius: 3px; padding: 0 .3rem; color: #555; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem 1.5rem; margin: .75rem 0 1rem; font-size: .95rem; }
+  .facts div span { display: block; color: #777; font-size: .75rem; }
+  .chart { border: 1px dashed #999; border-radius: 4px; background: #fafafa; padding: .5rem; margin: .5rem 0 1rem; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+</style>
+</head>
+<body>
+<h1>Wireframe ext-0008: Auswertung mit Verlauf und Grafiken</h1>
+<p class="note">Statische Skizze, heute 01.03.2026. Die Grafiken zeichnet ECharts; hier stehen statt ihrer einfache Skizzen und die Werte aus den Akzeptanzkriterien.</p>
+
+<div class="screen">
+  <div class="label">1 · Auswertung, AC-1, AC-3, AC-4, AC-8</div>
+  <nav><span>Depot</span><span>Kauf erfassen</span><b>Auswertung</b></nav>
+  <h3 style="font-size:1rem">Verlauf des Depots</h3>
+  <div class="chart">
+    <svg viewBox="0 0 600 160" width="100%" height="160" role="img" aria-label="Linie Marktwert und Einstand je Monatsende">
+      <polyline fill="none" stroke="#1a4fa0" stroke-width="2" points="20,100 60,100 100,40 140,40 180,40 220,40 260,40 300,30 340,30 380,110 420,110 460,110 500,112 540,112 580,112"/>
+      <polyline fill="none" stroke="#999" stroke-width="2" stroke-dasharray="5 3" points="20,99 60,99 100,45 140,45 180,45 220,45 260,45 300,50 340,50 380,115 420,115 460,115 500,115 540,115 580,115"/>
+      <text x="300" y="20" font-size="11" fill="#555">Hinweis: 31.08.2025 · Marktwert 1.800,00 € · Einstand 1.602,00 €</text>
+    </svg>
+    <span class="note">— Marktwert · - - Einstand; je Monatsende ab Februar 2025 und heute.</span>
+  </div>
+  <div class="grid2">
+    <div><h3 style="font-size:1rem">Nach Wertpapier</h3><div class="chart">Ring: Beispiel-Aktie 900,00 € (69,77 %) · Welt-ETF 390,00 € (30,23 %)</div></div>
+    <div><h3 style="font-size:1rem">Nach Art</h3><div class="chart">Ring: Aktie 69,77 % · ETF 30,23 %</div></div>
+  </div>
+  <h3 style="font-size:1rem">Gesamtgewinn je Position</h3>
+  <div class="chart">Balken: Welt-ETF <span class="pos">476,60 €</span> · Alt-Aktie <span class="pos">50,00 €</span> · Beispiel-Aktie <span class="neg">−100,00 €</span></div>
+  <p class="note">Geschlossene Positionen fehlen in den Ringen und stehen bei den Balken. Ohne Orders steht dort nur „Noch keine Orders erfasst.“</p>
+</div>
+
+<div class="screen">
+  <div class="label">2 · Kursgrafik auf der Positionsseite, AC-5</div>
+  <h2 style="font-size:1.1rem;margin:.25rem 0">Welt-ETF <span class="tag">ETF</span></h2>
+  <div class="chart">
+    <svg viewBox="0 0 600 140" width="100%" height="140" role="img" aria-label="Kurse des Welt-ETF mit Käufen und Verkauf">
+      <polyline fill="none" stroke="#1a4fa0" stroke-width="2" points="20,110 300,70 380,30 500,50"/>
+      <circle cx="20" cy="110" r="5" fill="#1b7a2b"/><circle cx="300" cy="70" r="5" fill="#1b7a2b"/><circle cx="380" cy="30" r="5" fill="#b3261e"/>
+      <text x="26" y="128" font-size="11">Kauf 10 · 100,00</text><text x="250" y="90" font-size="11">Kauf 5 · 120,00</text><text x="390" y="25" font-size="11">Verkauf 12 · 140,00</text><text x="505" y="45" font-size="11">130,00 manuell</text>
+    </svg>
+  </div>
+  <p class="note">Liste der Orders, Verkäufe und Dividenden darunter wie bisher.</p>
+</div>
+
+</body>
+</html>
