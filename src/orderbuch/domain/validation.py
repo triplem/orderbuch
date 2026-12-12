@@ -96,15 +96,15 @@ def _quantity(text: str, out: _Collector) -> int:
     return 0
 
 
-def _price(text: str, out: _Collector) -> Decimal:
+def _price(text: str, label: str, out: _Collector) -> Decimal:
     if not text.strip():
-        out.fail("price", "Bitte einen Kaufkurs angeben.")
+        out.fail("price", f"Bitte einen {label} angeben.")
         return Decimal(0)
     price = parse_decimal(text)
     if price is None:
         out.fail("price", NOT_AN_AMOUNT)
     elif price <= 0:
-        out.fail("price", "Der Kaufkurs muss größer als 0 sein.")
+        out.fail("price", f"Der {label} muss größer als 0 sein.")
     return price or Decimal(0)
 
 
@@ -163,7 +163,7 @@ def _purchase(
         kind=TradeKind.BUY,
         date=_date(form.date, today, out),
         quantity=_quantity(form.quantity, out),
-        price=_price(form.price, out),
+        price=_price(form.price, "Kaufkurs", out),
         costs=_costs(form.costs, out),
         venue=form.venue.strip() or None,
         note=form.note.strip() or None,
