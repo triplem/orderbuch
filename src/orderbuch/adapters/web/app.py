@@ -224,6 +224,11 @@ def order_delete_post(request: Request, purchase_id: int) -> Response:
     result = _orderbook(request).delete_purchase(purchase_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Order nicht gefunden")
+    if isinstance(result, list):
+        purchase = _stored_purchase(request, purchase_id)
+        refusal = "; ".join(e.message for e in result)
+        notice = f"Die Order vom {_german_date(purchase.date)} wurde nicht gelöscht: {refusal}"
+        return _position_response(request, purchase.security_id, notice=notice)
     if result.remaining == 0:
         return _redirect(request, "/")
     return _redirect(request, f"/positions/{result.security_id}")
@@ -282,8 +287,12 @@ def _position_response(
     security_id: int,
     price_fields: PriceFields | None = None,
     errors: list[FieldError] | None = None,
+    notice: str | None = None,
 ) -> Response:
-    """The whole page, or only its body when htmx swaps it in place."""
+    """The whole page, or only its body when htmx swaps it in place.
+
+    The notice says why an order on the page was not changed.
+    """
     position = _orderbook(request).position(security_id)
     if position is None:
         # 404 for an unknown security; one without purchases is kept but has no position.
@@ -294,6 +303,7 @@ def _position_response(
         "position": position,
         "price_fields": price_fields or PriceFields(),
         "errors": {e.field: e.message for e in errors or []},
+        "notice": notice,
     }
     return _TEMPLATES.TemplateResponse(request, template, context)
 
