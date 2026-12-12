@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, cast
 
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import PurchaseForm
+from orderbuch.domain.model import Purchase, PurchaseForm
 from orderbuch.domain.validation import FieldError
 
 _HERE = Path(__file__).parent
@@ -91,6 +92,70 @@ def purchase_post(request: Request, fields: Annotated[PurchaseFields, Form()]) -
     result = _orderbook(request).record_purchase(form)
     if isinstance(result, list):
         return _purchase_response(request, form, result)
+    location = f"/positions/{result}"
+    if _is_htmx(request):
+        return Response(headers={"HX-Redirect": location})
+    return RedirectResponse(location, status_code=303)
+
+
+def _form_amount(value: Decimal) -> str:
+    # Unrounded, so saving the form unchanged keeps the stored amount exact (ADR-0005).
+    return f"{value:f}".replace(".", ",")
+
+
+def _edit_form(p: Purchase) -> PurchaseForm:
+    return PurchaseForm(
+        security_id=str(p.security_id),
+        name="",
+        type="",
+        isin="",
+        date=p.date.isoformat(),
+        quantity=str(p.quantity),
+        price=_form_amount(p.price),
+        costs=_form_amount(p.costs),
+        venue=p.venue or "",
+        note=p.note or "",
+    )
+
+
+def _stored_purchase(request: Request, purchase_id: int) -> Purchase:
+    purchase = _orderbook(request).purchase(purchase_id)
+    if purchase is None:
+        raise HTTPException(status_code=404, detail="Order nicht gefunden")
+    return purchase
+
+
+def _order_response(
+    request: Request, purchase: Purchase, form: PurchaseForm, errors: list[FieldError] | None = None
+) -> HTMLResponse:
+    """The whole page, or only the form when htmx swaps it in place."""
+    template = "_order_form.html" if _is_htmx(request) else "order_edit.html"
+    context = {
+        "purchase": purchase,
+        "form": form,
+        "errors": {e.field: e.message for e in errors or []},
+        "securities": _orderbook(request).securities(),
+    }
+    return _TEMPLATES.TemplateResponse(request, template, context)
+
+
+@router.get("/orders/{purchase_id}/edit")
+def order_edit_page(request: Request, purchase_id: int) -> HTMLResponse:
+    purchase = _stored_purchase(request, purchase_id)
+    return _order_response(request, purchase, _edit_form(purchase))
+
+
+@router.post("/orders/{purchase_id}/edit")
+def order_edit_post(
+    request: Request, purchase_id: int, fields: Annotated[PurchaseFields, Form()]
+) -> Response:
+    form = PurchaseForm(**fields.model_dump())
+    result = _orderbook(request).correct_purchase(purchase_id, form)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Order nicht gefunden")
+    if isinstance(result, list):
+        # The heading and the link back name the order as stored, not as typed.
+        return _order_response(request, _stored_purchase(request, purchase_id), form, result)
     location = f"/positions/{result}"
     if _is_htmx(request):
         return Response(headers={"HX-Redirect": location})

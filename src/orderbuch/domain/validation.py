@@ -146,6 +146,21 @@ def _known_security_id(text: str, out: _Collector) -> int:
     return NEW_SECURITY_ID
 
 
+def _purchase(
+    form: PurchaseForm, purchase_id: int | None, security_id: int, today: date, out: _Collector
+) -> Purchase:
+    return Purchase(
+        id=purchase_id,
+        security_id=security_id,
+        date=_date(form.date, today, out),
+        quantity=_quantity(form.quantity, out),
+        price=_price(form.price, out),
+        costs=_costs(form.costs, out),
+        venue=form.venue.strip() or None,
+        note=form.note.strip() or None,
+    )
+
+
 def validate_purchase(
     form: PurchaseForm, today: date
 ) -> tuple[Purchase | None, Security | None, list[FieldError]]:
@@ -157,19 +172,20 @@ def validate_purchase(
     else:
         security = _new_security(form, out)
         security_id = NEW_SECURITY_ID
-    purchase = Purchase(
-        id=None,
-        security_id=security_id,
-        date=_date(form.date, today, out),
-        quantity=_quantity(form.quantity, out),
-        price=_price(form.price, out),
-        costs=_costs(form.costs, out),
-        venue=form.venue.strip() or None,
-        note=form.note.strip() or None,
-    )
+    purchase = _purchase(form, None, security_id, today, out)
     if out.errors:
         return None, None, out.errors
     return purchase, security, []
+
+
+def validate_purchase_edit(
+    form: PurchaseForm, purchase_id: int, today: date
+) -> Purchase | list[FieldError]:
+    """Check a corrected purchase; it must name a known security, as no new one is made here."""
+    out = _Collector()
+    security_id = _known_security_id(form.security_id, out)
+    purchase = _purchase(form, purchase_id, security_id, today, out)
+    return out.errors or purchase
 
 
 def validate_price(

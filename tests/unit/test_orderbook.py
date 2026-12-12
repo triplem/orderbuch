@@ -1,8 +1,10 @@
+from datetime import date
 from decimal import Decimal
 
 from conftest import FormFactory
 
 from orderbuch.application.orderbook import Orderbook
+from orderbuch.domain.model import Purchase
 from orderbuch.domain.validation import FieldError
 
 
@@ -123,3 +125,97 @@ def test_depot_values_every_security_with_its_prices(
     assert [p.security.name for p in depot.positions] == ["Beispiel-Aktie", "Welt-ETF"]
     assert depot.cost == Decimal("2001.00")
     assert depot.market == Decimal("2200.00")
+
+
+def _both_orders(orderbook: Orderbook, purchase_form: FormFactory) -> int:
+    """Record orders 1 and 2 of the example in the intent and return the id of their security."""
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+    order_2 = purchase_form(
+        security_id=str(security_id), date="2025-08-01", quantity="5", price="120,00"
+    )
+    assert orderbook.record_purchase(order_2) == security_id
+    return security_id
+
+
+def test_purchase_reads_a_stored_order(orderbook: Orderbook, purchase_form: FormFactory) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    assert orderbook.purchase(2) == Purchase(
+        2, security_id, date(2025, 8, 1), 5, Decimal("120.00"), Decimal("1.00"), "Xetra", None
+    )
+    assert orderbook.purchase(99) is None
+
+
+def test_correct_purchase_changes_order_2_and_returns_its_security(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+    corrected = purchase_form(
+        security_id=str(security_id), date="2025-08-01", quantity="6", price="120,00"
+    )
+
+    assert orderbook.correct_purchase(2, corrected) == security_id
+    order = orderbook.purchase(2)
+    assert order is not None
+    assert order.quantity == 6
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.quantity == 16
+    assert position.cost == Decimal("1722.00")
+    assert [o.cost for o in position.orders] == [Decimal("721.00"), Decimal("1001.00")]
+
+
+def test_correct_purchase_with_another_security_moves_the_order(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    first_id = _both_orders(orderbook, purchase_form)
+    second_id = orderbook.record_purchase(
+        purchase_form(name="Beispiel-Aktie", type="AKTIE", isin="DE0007164600", price="45,00")
+    )
+    assert isinstance(second_id, int)
+    moved = purchase_form(security_id=str(second_id), date="2025-08-01", quantity="5", price="120")
+
+    assert orderbook.correct_purchase(2, moved) == second_id
+    first = orderbook.position(first_id)
+    second = orderbook.position(second_id)
+    assert first is not None
+    assert second is not None
+    assert [o.purchase.id for o in first.orders] == [1]
+    assert [o.purchase.id for o in second.orders] == [2, 3]
+    assert orderbook.depot().cost == Decimal("2053.00")
+
+
+def test_correct_unknown_purchase_is_none(orderbook: Orderbook, purchase_form: FormFactory) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    assert orderbook.correct_purchase(99, purchase_form(security_id=str(security_id))) is None
+
+
+def test_correct_purchase_to_unknown_security_leaves_the_order(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    _both_orders(orderbook, purchase_form)
+    before = orderbook.purchase(2)
+
+    result = orderbook.correct_purchase(2, purchase_form(security_id="99"))
+
+    assert result == [FieldError("security_id", "Bitte ein Wertpapier wählen.")]
+    assert orderbook.purchase(2) == before
+
+
+def test_rejected_correction_leaves_the_order_unchanged(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+    before = orderbook.purchase(2)
+
+    result = orderbook.correct_purchase(
+        2, purchase_form(security_id=str(security_id), quantity="0,5", costs="-1,00")
+    )
+
+    assert result == [
+        FieldError("quantity", "Nur ganze Stück sind erlaubt."),
+        FieldError("costs", "Die Kosten dürfen nicht negativ sein."),
+    ]
+    assert orderbook.purchase(2) == before

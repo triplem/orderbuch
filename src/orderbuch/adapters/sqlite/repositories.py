@@ -79,6 +79,30 @@ class SqlitePurchaseRepository:
             cursor.lastrowid, p.security_id, p.date, p.quantity, p.price, p.costs, p.venue, p.note
         )
 
+    def get(self, id: int) -> Purchase | None:
+        row = self._conn.execute(
+            "SELECT id, security_id, date, quantity, price, costs, venue, note FROM trade"
+            " WHERE id = ? AND kind = 'KAUF'",
+            (id,),
+        ).fetchone()
+        return _purchase(row) if row else None
+
+    def update(self, p: Purchase) -> None:
+        self._conn.execute(
+            "UPDATE trade SET security_id = ?, date = ?, quantity = ?, price = ?, costs = ?,"
+            " venue = ?, note = ? WHERE id = ? AND kind = 'KAUF'",
+            (
+                p.security_id,
+                p.date.isoformat(),
+                p.quantity,
+                str(p.price),
+                str(p.costs),
+                p.venue,
+                p.note,
+                p.id,
+            ),
+        )
+
     def for_security(self, id: int) -> list[Purchase]:
         rows = self._conn.execute(
             "SELECT id, security_id, date, quantity, price, costs, venue, note FROM trade"

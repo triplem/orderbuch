@@ -145,3 +145,47 @@ def test_file_that_is_no_database_raises(tmp_path: Path) -> None:
 
     with pytest.raises(sqlite3.DatabaseError):
         open_database(path)
+
+
+def test_purchase_is_read_by_id_and_unknown_id_is_none(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        purchase = uow.purchases.add(_purchase(security.id))
+        assert purchase.id is not None
+
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.purchases.get(purchase.id) == purchase
+        assert uow.purchases.get(99) is None
+
+
+def test_updated_purchase_survives_reopening(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        first = uow.securities.add(WELT_ETF)
+        other = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.AKTIE))
+        assert first.id is not None
+        assert other.id is not None
+        purchase = uow.purchases.add(_purchase(first.id))
+        untouched = uow.purchases.add(_purchase(first.id))
+        assert purchase.id is not None
+    corrected = Purchase(
+        purchase.id, other.id, date(2025, 3, 3), 6, Decimal("99.995"), Decimal(0), None, "neu"
+    )
+    with SqliteUnitOfWork(conn) as uow:
+        uow.purchases.update(corrected)
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        read = uow.purchases.get(purchase.id)
+        of_first = uow.purchases.for_security(first.id)
+        of_other = uow.purchases.for_security(other.id)
+    conn.close()
+
+    assert read == corrected
+    assert read is not None
+    assert str(read.price) == "99.995"
+    assert of_first == [untouched]
+    assert of_other == [corrected]

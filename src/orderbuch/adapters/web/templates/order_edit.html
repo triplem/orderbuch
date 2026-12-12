@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Order bearbeiten · Orderbuch{% endblock %}
+{% block content %}
+<h1>Order vom {{ purchase.date|german_date }} bearbeiten</h1>
+{% include "_order_form.html" %}
+{% endblock %}

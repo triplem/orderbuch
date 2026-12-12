@@ -12,6 +12,7 @@ from orderbuch.domain.validation import (
     parse_quantity,
     validate_price,
     validate_purchase,
+    validate_purchase_edit,
 )
 
 
@@ -197,3 +198,62 @@ def test_invalid_date_and_price_are_reported_at_once(today: date) -> None:
 
     assert isinstance(errors, list)
     assert {e.field for e in errors} == {"date", "price"}
+
+
+# Order 2 of the example in the intent, corrected to 6 shares; the security fields stay as typed.
+ORDER_2_EDIT = {
+    "security_id": "1",
+    "date": "2025-08-01",
+    "quantity": "6",
+    "price": "120,00",
+    "costs": "1,00",
+}
+
+
+def test_corrected_order_2_is_accepted_with_its_id(purchase_form: FormFactory, today: date) -> None:
+    result = validate_purchase_edit(purchase_form(**ORDER_2_EDIT), 2, today)
+
+    assert result == Purchase(
+        2, 1, date(2025, 8, 1), 6, Decimal("120.00"), Decimal("1.00"), "Xetra", None
+    )
+
+
+@pytest.mark.parametrize("text", ["", " ", "abc"])
+def test_edit_requires_a_known_security(purchase_form: FormFactory, today: date, text: str) -> None:
+    result = validate_purchase_edit(purchase_form(**ORDER_2_EDIT | {"security_id": text}), 2, today)
+
+    assert result == [FieldError("security_id", "Bitte ein Wertpapier wählen.")]
+
+
+def test_edit_ignores_invalid_new_security_fields(purchase_form: FormFactory, today: date) -> None:
+    form = purchase_form(**ORDER_2_EDIT, name="", type="", isin="IE00B4L5Y98X")
+
+    assert isinstance(validate_purchase_edit(form, 2, today), Purchase)
+
+
+@pytest.mark.parametrize(
+    ("field", "text", "message"),
+    [
+        ("date", "01.01.2030", "Das Datum darf nicht in der Zukunft liegen."),
+        ("quantity", "0,5", "Nur ganze Stück sind erlaubt."),
+        ("quantity", "0", "Die Stückzahl muss größer als 0 sein."),
+        ("price", "0", "Der Kaufkurs muss größer als 0 sein."),
+        ("costs", "-1,00", "Die Kosten dürfen nicht negativ sein."),
+    ],
+)
+def test_invalid_edit_names_the_field_and_reason(
+    purchase_form: FormFactory, today: date, field: str, text: str, message: str
+) -> None:
+    form = purchase_form(**ORDER_2_EDIT | {field: text})
+
+    assert validate_purchase_edit(form, 2, today) == [FieldError(field, message)]
+
+
+def test_every_invalid_edit_field_is_reported_at_once(
+    purchase_form: FormFactory, today: date
+) -> None:
+    changes = {"date": "01.01.2030", "quantity": "0,5", "price": "0", "costs": "-1,00"}
+    result = validate_purchase_edit(purchase_form(**ORDER_2_EDIT | changes), 2, today)
+
+    assert isinstance(result, list)
+    assert {e.field for e in result} == set(changes)
