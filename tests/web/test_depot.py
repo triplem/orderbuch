@@ -2,8 +2,8 @@ import re
 
 from conftest import ORDER_1_FIELDS
 from fastapi.testclient import TestClient
-from test_kurs import AT_130
 from test_position import ORDER_2_FIELDS, _text
+from test_prices import AT_130
 
 MINUS = "\N{MINUS SIGN}"
 
@@ -26,8 +26,8 @@ def _rows(html: str) -> list[str]:
 
 def _depot_with_two_positions(client: TestClient) -> str:
     for fields in (ORDER_1_FIELDS, ORDER_2_FIELDS, AKTIE_FIELDS):
-        assert client.post("/kauf", data=fields).status_code == 303
-    assert client.post("/positionen/1/kurs", data=AT_130).status_code == 303
+        assert client.post("/purchases", data=fields).status_code == 303
+    assert client.post("/positions/1/prices", data=AT_130).status_code == 303
     response = client.get("/")
     assert response.status_code == 200
     return str(response.text)
@@ -65,8 +65,8 @@ def test_sum_row_is_marked_and_gain_and_loss_are_coloured(client: TestClient) ->
 def test_positions_link_to_their_page(client: TestClient) -> None:
     page = _depot_with_two_positions(client)
 
-    assert re.search(r'<a href="/positionen/2">\s*Beispiel-Aktie\s*</a>', page)
-    assert re.search(r'<a href="/positionen/1">\s*Welt-ETF\s*</a>', page)
+    assert re.search(r'<a href="/positions/2">\s*Beispiel-Aktie\s*</a>', page)
+    assert re.search(r'<a href="/positions/1">\s*Welt-ETF\s*</a>', page)
 
 
 def test_depot_says_how_the_sum_is_computed(client: TestClient) -> None:
@@ -81,28 +81,30 @@ def test_empty_depot_invites_the_first_purchase(client: TestClient) -> None:
 
     assert "<table" not in page
     assert "Noch keine Käufe erfasst." in _text(page)
-    assert re.search(r'<a [^>]*href="/kauf"[^>]*>\s*Ersten Kauf erfassen\s*</a>', page)
+    assert re.search(r'<a [^>]*href="/purchases/new"[^>]*>\s*Ersten Kauf erfassen\s*</a>', page)
 
 
-def test_depot_offers_kauf_erfassen(client: TestClient) -> None:
+def test_depot_offers_to_record_a_purchase(client: TestClient) -> None:
     page = _depot_with_two_positions(client)
 
-    assert re.search(r'<a [^>]*href="/kauf"[^>]*>\s*Kauf erfassen\s*</a>', page)
+    assert re.search(r'<a [^>]*href="/purchases/new"[^>]*>\s*Kauf erfassen\s*</a>', page)
 
 
-def test_navigation_marks_the_depot_and_links_to_kauf(client: TestClient) -> None:
+def test_navigation_marks_the_depot_and_links_to_the_purchase(client: TestClient) -> None:
     page = client.get("/").text
 
     nav = re.search(r"<nav>(.*?)</nav>", page, re.DOTALL)
     assert nav is not None
     assert re.search(r'<a href="/" aria-current="page">\s*Depot\s*</a>', nav.group(1))
-    assert re.search(r'<a href="/kauf">\s*Kauf erfassen\s*</a>', nav.group(1))
+    assert re.search(r'<a href="/purchases/new">\s*Kauf erfassen\s*</a>', nav.group(1))
 
 
-def test_navigation_on_kauf_marks_kauf_and_links_to_the_depot(client: TestClient) -> None:
-    page = client.get("/kauf").text
+def test_navigation_on_the_purchase_marks_it_and_links_to_the_depot(client: TestClient) -> None:
+    page = client.get("/purchases/new").text
 
     nav = re.search(r"<nav>(.*?)</nav>", page, re.DOTALL)
     assert nav is not None
     assert re.search(r'<a href="/">\s*Depot\s*</a>', nav.group(1))
-    assert re.search(r'<a href="/kauf" aria-current="page">\s*Kauf erfassen\s*</a>', nav.group(1))
+    assert re.search(
+        r'<a href="/purchases/new" aria-current="page">\s*Kauf erfassen\s*</a>', nav.group(1)
+    )

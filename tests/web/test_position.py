@@ -17,8 +17,8 @@ ORDER_2_FIELDS = ORDER_1_FIELDS | {
 
 def _page_with_both_orders(client: TestClient) -> str:
     for fields in (ORDER_1_FIELDS, ORDER_2_FIELDS):
-        assert client.post("/kauf", data=fields).status_code == 303
-    response = client.get("/positionen/1")
+        assert client.post("/purchases", data=fields).status_code == 303
+    response = client.get("/positions/1")
     assert response.status_code == 200
     return str(response.text)
 

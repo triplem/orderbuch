@@ -21,13 +21,13 @@
 </table>
 <p class="note">Neueste Order oben.</p>
 <h3>Kurs eintragen</h3>
-{% set kurs_url = "/positionen/%d/kurs"|format(security.id) %}
-<form method="post" action="{{ kurs_url }}" hx-post="{{ kurs_url }}" hx-target="#position-body" hx-swap="outerHTML">
+{% set price_url = "/positions/%d/prices"|format(security.id) %}
+<form method="post" action="{{ price_url }}" hx-post="{{ price_url }}" hx-target="#position-body" hx-swap="outerHTML">
   {% if errors %}
   <p class="neg">Der Kurs wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
   {% endif %}
-  {{ field("date", "Datum *", errors, kurs.date, type="date") }}
-  {{ field("price", "Kurs (€) *", errors, kurs.price, attrs='inputmode="decimal"') }}
+  {{ field("date", "Datum *", errors, price_fields.date, type="date") }}
+  {{ field("price", "Kurs (€) *", errors, price_fields.price, attrs='inputmode="decimal"') }}
   <button type="submit">Kurs speichern</button>
 </form>
 <p class="note">Ein zweiter Kurs am selben Datum ersetzt den ersten. Ohne manuellen Kurs gilt der Kaufkurs der jüngsten Order, angezeigt als <span class="tag">Order</span>.</p>

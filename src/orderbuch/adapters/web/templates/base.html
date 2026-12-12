@@ -29,7 +29,7 @@
 <body>
   <nav>
     <a href="/"{% if active == "depot" %} aria-current="page"{% endif %}>Depot</a>
-    <a href="/kauf"{% if active == "kauf" %} aria-current="page"{% endif %}>Kauf erfassen</a>
+    <a href="/purchases/new"{% if active == "purchase" %} aria-current="page"{% endif %}>Kauf erfassen</a>
   </nav>
   <main>{% block content %}{% endblock %}</main>
 </body>
