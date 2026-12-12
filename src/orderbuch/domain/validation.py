@@ -178,6 +178,16 @@ def validate_purchase(
     return purchase, security, []
 
 
+def validate_purchase_edit(
+    form: PurchaseForm, purchase_id: int, today: date
+) -> Purchase | list[FieldError]:
+    """Check a corrected purchase; it must name a known security, as no new one is made here."""
+    out = _Collector()
+    security_id = _known_security_id(form.security_id, out)
+    purchase = _purchase(form, purchase_id, security_id, today, out)
+    return out.errors or purchase
+
+
 def validate_price(
     date_text: str, price_text: str, today: date
 ) -> tuple[date, Decimal] | list[FieldError]:

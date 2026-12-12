@@ -1,13 +1,14 @@
 from collections.abc import Callable
 from dataclasses import replace
 
-from orderbuch.domain.model import ManualPrice, PurchaseForm, Security
+from orderbuch.domain.model import ManualPrice, Purchase, PurchaseForm, Security
 from orderbuch.domain.ports import Clock, UnitOfWork
 from orderbuch.domain.validation import (
     UNKNOWN_SECURITY,
     FieldError,
     validate_price,
     validate_purchase,
+    validate_purchase_edit,
 )
 from orderbuch.domain.valuation import DepotValue, PositionValue, value_depot, value_position
 
@@ -34,6 +35,28 @@ class Orderbook:
             assert security.id is not None  # noqa: S101 - a stored security always has an id
             uow.purchases.add(replace(purchase, security_id=security.id))
             return security.id
+
+    def purchase(self, purchase_id: int) -> Purchase | None:
+        with self._uow_factory() as uow:
+            return uow.purchases.get(purchase_id)
+
+    def correct_purchase(
+        self, purchase_id: int, form: PurchaseForm
+    ) -> int | list[FieldError] | None:
+        """Store a corrected purchase and return the id of the security it now belongs to.
+
+        None means the purchase is unknown; a list says why the correction was rejected.
+        """
+        result = validate_purchase_edit(form, purchase_id, self._clock.today())
+        if isinstance(result, list):
+            return result
+        with self._uow_factory() as uow:
+            if uow.purchases.get(purchase_id) is None:
+                return None
+            if uow.securities.get(result.security_id) is None:
+                return [FieldError("security_id", UNKNOWN_SECURITY)]
+            uow.purchases.update(result)
+        return result.security_id
 
     def record_price(self, security_id: int, date_text: str, price_text: str) -> list[FieldError]:
         """Store a manual price, replacing one of the same day; an empty list means stored."""
