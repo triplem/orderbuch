@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 
+from orderbuch.domain.fifo import OpenLot
 from orderbuch.domain.model import (
     ManualPrice,
     PriceOrigin,
@@ -101,10 +102,15 @@ def test_manual_price_without_orders_is_the_current_price() -> None:
     assert current_price([AT_130], []) == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUAL)
 
 
+def _unsold(p: Trade) -> OpenLot:
+    return OpenLot(p, 0, p.quantity, order_cost(p))
+
+
 def test_value_of_order_1_at_130() -> None:
-    value = value_order(ORDER_1, PRICE)
+    value = value_order(_unsold(ORDER_1), PRICE)
 
     assert value.purchase == ORDER_1
+    assert value.sold == 0
     assert value.cost == Decimal("1001.00")
     assert value.market == Decimal("1300.00")
     assert value.gain == Decimal("299.00")
@@ -112,7 +118,7 @@ def test_value_of_order_1_at_130() -> None:
 
 
 def test_value_of_order_2_at_130() -> None:
-    value = value_order(ORDER_2, PRICE)
+    value = value_order(_unsold(ORDER_2), PRICE)
 
     assert value.cost == Decimal("601.00")
     assert value.market == Decimal("650.00")
@@ -121,9 +127,10 @@ def test_value_of_order_2_at_130() -> None:
 
 
 def test_value_of_an_order_with_a_loss_is_negative() -> None:
-    value = value_order(ORDER_2, Decimal("120.00"))
+    value = value_order(_unsold(ORDER_2), Decimal("120.00"))
 
     assert value.gain == Decimal("-1.00")
+    assert value.gain_pct is not None
     assert value.gain_pct < 0
 
 
@@ -143,7 +150,7 @@ def test_value_of_the_position_at_130() -> None:
 def test_position_gain_pct_is_weighted_by_cost_not_the_mean_of_the_orders() -> None:
     position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130])
 
-    mean = sum((o.gain_pct for o in position.orders), Decimal(0)) / 2
+    mean = sum((o.gain_pct for o in position.orders if o.gain_pct is not None), Decimal(0)) / 2
     assert position.gain_pct != mean
 
 
@@ -165,6 +172,90 @@ def test_position_lists_its_orders_newest_first() -> None:
 def test_position_without_orders_cannot_be_valued() -> None:
     with pytest.raises(ValueError, match="Kauf"):
         value_position(WELT_ETF, [], [AT_130])
+
+
+SALE = Trade(
+    3, 1, TradeKind.SELL, date(2025, 10, 1), 12, Decimal("140.00"), Decimal("2.00"), None, None
+)
+
+
+def test_position_after_the_sale_values_only_the_open_shares() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130])
+
+    assert position.quantity == 3
+    assert position.avg_cost == Decimal("120.20")
+    assert position.cost == Decimal("360.60")
+    assert position.market == Decimal("390.00")
+    assert position.gain == Decimal("29.40")
+    assert position.gain_pct == Decimal("29.40") / Decimal("360.60")
+    assert round(position.gain_pct * 100, 2) == Decimal("8.15")
+    assert position.realized == Decimal("436.60")
+    assert not position.closed
+
+
+def test_position_after_the_sale_lists_the_sale_with_its_gain() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130])
+
+    [sale] = position.sales
+    assert sale.sale == SALE
+    assert (sale.proceeds, sale.cost, sale.gain) == (
+        Decimal("1678.00"),
+        Decimal("1241.40"),
+        Decimal("436.60"),
+    )
+
+
+def test_purchase_orders_after_the_sale_show_their_sold_and_open_shares() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130])
+
+    order_2, order_1 = position.orders
+    assert (order_2.purchase, order_2.sold) == (ORDER_2, 2)
+    assert (order_2.cost, order_2.market, order_2.gain) == (
+        Decimal("360.60"),
+        Decimal("390.00"),
+        Decimal("29.40"),
+    )
+    assert (order_1.purchase, order_1.sold) == (ORDER_1, 10)
+
+
+def test_purchase_order_without_open_shares_has_zero_value_and_no_percentage() -> None:
+    value = value_order(OpenLot(ORDER_1, 10, 0, Decimal(0)), PRICE)
+
+    assert value.sold == 10
+    assert (value.cost, value.market, value.gain) == (Decimal(0),) * 3
+    assert value.gain_pct is None
+
+
+def test_position_sold_completely_is_closed_and_keeps_its_realized_gain() -> None:
+    rest = Trade(
+        4, 1, TradeKind.SELL, date(2025, 11, 1), 3, Decimal("130.00"), Decimal(0), None, None
+    )
+
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE, rest], [AT_130])
+
+    assert position.closed
+    assert position.quantity == 0
+    assert position.cost == Decimal(0)
+    assert (position.avg_cost, position.market, position.gain_pct) == (None, None, None)
+    assert position.realized == Decimal("436.60") + Decimal("390.00") - Decimal("360.60")
+
+
+def test_position_with_an_uncovered_sale_cannot_be_valued() -> None:
+    with pytest.raises(ValueError, match="gedeckt"):
+        value_position(WELT_ETF, [ORDER_1, SALE], [AT_130])
+
+
+def test_current_price_is_the_sale_price_when_the_sale_is_the_newest_order() -> None:
+    assert current_price([], [ORDER_1, ORDER_2, SALE]) == PricePoint(
+        date(2025, 10, 1), Decimal("140.00"), PriceOrigin.ORDER
+    )
+
+
+def test_position_without_manual_price_is_valued_at_the_sale_price() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [])
+
+    assert position.price == PricePoint(date(2025, 10, 1), Decimal("140.00"), PriceOrigin.ORDER)
+    assert position.market == Decimal("420.00")
 
 
 # The second position of the wireframe: 20 x 45,00 + 100,00 costs, valued at its order price.
@@ -196,7 +287,7 @@ def test_depot_gain_pct_is_sum_of_gain_over_sum_of_cost_not_the_mean() -> None:
 
     assert depot.gain_pct == Decimal("248.00") / Decimal("2602.00")
     assert round(depot.gain_pct * 100, 2) == Decimal("9.53")
-    mean = sum((p.gain_pct for p in positions), Decimal(0)) / 2
+    mean = sum((p.gain_pct for p in positions if p.gain_pct is not None), Decimal(0)) / 2
     assert round(mean * 100, 2) == Decimal("5.86")
     assert depot.gain_pct != mean
 
@@ -221,3 +312,19 @@ def test_empty_depot_has_zero_sums() -> None:
 
     assert depot.positions == []
     assert (depot.cost, depot.market, depot.gain, depot.gain_pct) == (Decimal(0),) * 4
+
+
+def test_depot_values_only_the_open_shares_of_a_sold_position() -> None:
+    rest = Trade(
+        5, 2, TradeKind.SELL, date(2025, 4, 1), 20, Decimal("50.00"), Decimal(0), None, None
+    )
+    positions = [
+        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130]),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER, rest], []),
+    ]
+
+    depot = value_depot(positions)
+
+    assert depot.cost == Decimal("360.60")
+    assert depot.market == Decimal("390.00")
+    assert depot.gain == Decimal("29.40")

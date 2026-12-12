@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
 from orderbuch.adapters.web.app import create_app
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import PurchaseForm
+from orderbuch.domain.model import PurchaseForm, SaleForm
 
 TODAY = date(2026, 12, 8)
 
@@ -45,6 +45,30 @@ FormFactory = Callable[..., PurchaseForm]
 def purchase_form() -> FormFactory:
     """Build the purchase form; keyword arguments replace single fields."""
     return _purchase_form
+
+
+# The sale of the example in the intent.
+SALE_FIELDS = {
+    "date": "2025-10-01",
+    "quantity": "12",
+    "price": "140,00",
+    "costs": "2,00",
+    "venue": "Xetra",
+    "note": "Teilverkauf",
+}
+
+
+def _sale_form(**changes: str) -> SaleForm:
+    return SaleForm(**(SALE_FIELDS | changes))
+
+
+SaleFormFactory = Callable[..., SaleForm]
+
+
+@pytest.fixture
+def sale_form() -> SaleFormFactory:
+    """Build the sale form; keyword arguments replace single fields."""
+    return _sale_form
 
 
 @pytest.fixture

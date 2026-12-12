@@ -104,7 +104,7 @@ def test_corrected_quantity_revalues_order_and_position(client: TestClient) -> N
     assert "Einstand 1.722,00 €" in text
     assert "Marktwert 2.080,00 €" in text
     assert "Gewinn 358,00 € · 20,79 %" in text
-    assert _rows(page)[1].startswith("01.08.2025 6 120,00 1,00 721,00 780,00 59,00")
+    assert _rows(page)[1].startswith("01.08.2025 6 0 120,00 1,00 721,00 780,00 59,00")
 
 
 def test_correction_with_htmx_redirects_to_the_position(client: TestClient) -> None:

@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from conftest import FormFactory
+from conftest import FormFactory, SaleFormFactory
 
 from orderbuch.application.orderbook import DeleteResult, Orderbook
 from orderbuch.domain.model import Security, SecurityType, Trade, TradeKind
@@ -364,3 +364,90 @@ def test_security_without_purchases_is_left_out_but_kept(
     assert orderbook.position(aktie_id) is None
     assert orderbook.security(aktie_id) is not None
     assert [s.id for s in orderbook.securities()] == [aktie_id, etf_id]
+
+
+def test_record_sale_stores_the_sale_and_values_the_position_by_fifo(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    assert orderbook.record_sale(security_id, sale_form()) == []
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.quantity == 3
+    assert position.cost == Decimal("360.60")
+    assert position.realized == Decimal("436.60")
+    [sale] = position.sales
+    assert sale.sale == Trade(
+        3,
+        security_id,
+        TradeKind.SELL,
+        date(2025, 10, 1),
+        12,
+        Decimal("140.00"),
+        Decimal("2.00"),
+        "Xetra",
+        "Teilverkauf",
+    )
+
+
+def _sales(orderbook: Orderbook, security_id: int) -> list[Trade]:
+    position = orderbook.position(security_id)
+    assert position is not None
+    return [s.sale for s in position.sales]
+
+
+def test_record_sale_of_more_than_the_stock_saves_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    result = orderbook.record_sale(security_id, sale_form(quantity="16"))
+
+    assert result == [FieldError("quantity", "Am 01.10.2025 sind nur 15 Stück im Bestand.")]
+    assert _sales(orderbook, security_id) == []
+
+
+def test_record_sale_before_the_second_purchase_saves_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    result = orderbook.record_sale(security_id, sale_form(date="01.03.2025"))
+
+    assert result == [FieldError("quantity", "Am 01.03.2025 sind nur 10 Stück im Bestand.")]
+    assert _sales(orderbook, security_id) == []
+
+
+def test_record_sale_that_uncovers_a_later_sale_saves_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+    assert orderbook.record_sale(security_id, sale_form()) == []
+
+    result = orderbook.record_sale(security_id, sale_form(date="2025-09-01", quantity="5"))
+
+    assert result == [
+        FieldError(
+            "quantity", "Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt."
+        )
+    ]
+    assert [s.quantity for s in _sales(orderbook, security_id)] == [12]
+
+
+def test_record_invalid_sale_saves_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    result = orderbook.record_sale(security_id, sale_form(price="0"))
+
+    assert result == [FieldError("price", "Der Verkaufskurs muss größer als 0 sein.")]
+    assert _sales(orderbook, security_id) == []
+
+
+def test_record_sale_of_unknown_security_is_none(
+    orderbook: Orderbook, sale_form: SaleFormFactory
+) -> None:
+    assert orderbook.record_sale(99, sale_form()) is None
+    assert orderbook.record_sale(99, sale_form(price="0")) is None

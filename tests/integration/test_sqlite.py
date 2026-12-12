@@ -368,3 +368,37 @@ def test_deleting_the_last_purchase_keeps_the_security(connection: sqlite3.Conne
     with SqliteUnitOfWork(connection) as uow:
         assert uow.trades.for_security(security.id) == []
         assert uow.securities.get(security.id) == security
+
+
+def test_sales_survive_reopening(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        buy = uow.trades.add(_purchase(security.id))
+        sales = [
+            uow.trades.add(
+                Trade(
+                    None,
+                    security.id,
+                    TradeKind.SELL,
+                    date(2025, 10, n),
+                    n,
+                    Decimal("140.05"),
+                    Decimal("2.005"),
+                    "Tradegate",
+                    f"Verkauf {n}",
+                )
+            )
+            for n in (1, 2)
+        ]
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        read = uow.trades.for_security(security.id)
+    conn.close()
+
+    assert read == [buy, *sales]
+    assert [str(t.costs) for t in read[1:]] == ["2.005", "2.005"]
