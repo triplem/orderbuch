@@ -328,3 +328,59 @@ def test_depot_values_only_the_open_shares_of_a_sold_position() -> None:
     assert depot.cost == Decimal("360.60")
     assert depot.market == Decimal("390.00")
     assert depot.gain == Decimal("29.40")
+
+
+# The closed position of the wireframe: bought and sold completely with 50,00 gain.
+OLD_STOCK = Security(4, "US0378331005", "Alt-Aktie", SecurityType.STOCK)
+OLD_BUY = Trade(6, 4, TradeKind.BUY, date(2025, 1, 2), 10, Decimal("50.00"), Decimal(0), None, None)
+OLD_SELL = Trade(
+    7, 4, TradeKind.SELL, date(2025, 5, 2), 10, Decimal("55.00"), Decimal(0), None, None
+)
+
+
+def _open_positions_after_the_sale() -> list[PositionValue]:
+    return [
+        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130]),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER], []),
+    ]
+
+
+def _depot_with_a_closed_position() -> list[PositionValue]:
+    return [
+        *_open_positions_after_the_sale(),
+        value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], []),
+    ]
+
+
+def test_depot_sums_open_shares_and_the_realized_gain_of_every_position() -> None:
+    depot = value_depot(_depot_with_a_closed_position())
+
+    assert depot.cost == Decimal("1360.60")
+    assert depot.market == Decimal("1290.00")
+    assert depot.gain == Decimal("-70.60")
+    assert depot.gain_pct == Decimal("-70.60") / Decimal("1360.60")
+    assert round(depot.gain_pct * 100, 2) == Decimal("-5.19")
+    assert depot.realized == Decimal("486.60")
+
+
+def test_depot_lists_the_closed_position_by_name() -> None:
+    depot = value_depot(_depot_with_a_closed_position())
+
+    assert [(p.security.name, p.closed) for p in depot.positions] == [
+        ("Alt-Aktie", True),
+        ("Beispiel-Aktie", False),
+        ("Welt-ETF", False),
+    ]
+
+
+def test_closed_position_changes_only_the_realized_sum_of_the_depot() -> None:
+    with_closed = value_depot(_depot_with_a_closed_position())
+    without = value_depot(_open_positions_after_the_sale())
+
+    sums = (with_closed.cost, with_closed.market, with_closed.gain, with_closed.gain_pct)
+    assert sums == (without.cost, without.market, without.gain, without.gain_pct)
+    assert with_closed.realized - without.realized == Decimal("50.00")
+
+
+def test_empty_depot_has_no_realized_gain() -> None:
+    assert value_depot([]).realized == Decimal(0)

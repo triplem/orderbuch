@@ -127,6 +127,75 @@ def test_depot_values_every_security_with_its_prices(
     assert depot.market == Decimal("2200.00")
 
 
+def _depot_with_a_closed_position(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    """The depot of the wireframe: Welt-ETF after the sale, Beispiel-Aktie and Alt-Aktie closed."""
+    etf_id = _both_orders(orderbook, purchase_form)
+    assert orderbook.record_price(etf_id, "2026-12-05", "130,00") == []
+    assert orderbook.record_sale(etf_id, sale_form()) == []
+    stock = purchase_form(
+        name="Beispiel-Aktie",
+        type="STOCK",
+        isin="DE0007164600",
+        date="2025-03-01",
+        quantity="20",
+        price="45,00",
+        costs="100,00",
+    )
+    assert isinstance(orderbook.record_purchase(stock), int)
+    old = purchase_form(
+        name="Alt-Aktie",
+        type="STOCK",
+        isin="US0378331005",
+        date="2025-01-02",
+        price="50,00",
+        costs="0",
+    )
+    old_id = orderbook.record_purchase(old)
+    assert isinstance(old_id, int)
+    sold = sale_form(date="2025-05-02", quantity="10", price="55,00", costs="0")
+    assert orderbook.record_sale(old_id, sold) == []
+
+
+def test_depot_hides_closed_positions_but_counts_their_realized_gain(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    _depot_with_a_closed_position(orderbook, purchase_form, sale_form)
+
+    depot = orderbook.depot()
+
+    assert [p.security.name for p in depot.positions] == ["Beispiel-Aktie", "Welt-ETF"]
+    assert (depot.cost, depot.market, depot.gain) == (
+        Decimal("1360.60"),
+        Decimal("1290.00"),
+        Decimal("-70.60"),
+    )
+    assert depot.realized == Decimal("486.60")
+
+
+def test_depot_with_closed_positions_shows_them_with_the_same_sums(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    _depot_with_a_closed_position(orderbook, purchase_form, sale_form)
+    hidden = orderbook.depot()
+
+    shown = orderbook.depot(include_closed=True)
+
+    assert [(p.security.name, p.closed) for p in shown.positions] == [
+        ("Alt-Aktie", True),
+        ("Beispiel-Aktie", False),
+        ("Welt-ETF", False),
+    ]
+    assert (shown.cost, shown.market, shown.gain, shown.gain_pct, shown.realized) == (
+        hidden.cost,
+        hidden.market,
+        hidden.gain,
+        hidden.gain_pct,
+        hidden.realized,
+    )
+
+
 def _both_orders(orderbook: Orderbook, purchase_form: FormFactory) -> int:
     """Record orders 1 and 2 of the example in the intent and return the id of their security."""
     security_id = orderbook.record_purchase(purchase_form())

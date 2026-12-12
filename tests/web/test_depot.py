@@ -4,8 +4,15 @@ from conftest import ORDER_1_FIELDS
 from fastapi.testclient import TestClient
 from test_position import ORDER_2_FIELDS, _text
 from test_prices import AT_130
+from test_sales import _post_sale
 
 MINUS = "\N{MINUS SIGN}"
+DASH = "\N{EN DASH}"
+HX = {"HX-Request": "true"}
+HEADER = (
+    "Wertpapier Stück Aktueller Kurs (€) Einstand (€) Marktwert (€) Gewinn (€) Gewinn (%)"
+    " Realisiert (€)"
+)
 
 # The second position of the wireframe, valued at its order price.
 STOCK_FIELDS = ORDER_1_FIELDS | {
@@ -44,10 +51,10 @@ def test_depot_shows_a_row_per_position_sorted_by_name_and_the_sum(client: TestC
     rows = _rows(_depot_with_two_positions(client))
 
     assert rows == [
-        "Wertpapier Stück Aktueller Kurs (€) Einstand (€) Marktwert (€) Gewinn (€) Gewinn (%)",
-        f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00",
-        "Welt-ETF ETF 15 130,00 manuell 1.602,00 1.950,00 348,00 21,72",
-        "Summe 2.602,00 2.850,00 248,00 9,53",
+        HEADER,
+        f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00 0,00",
+        "Welt-ETF ETF 15 130,00 manuell 1.602,00 1.950,00 348,00 21,72 0,00",
+        "Summe 2.602,00 2.850,00 248,00 9,53 0,00",
     ]
 
 
@@ -108,3 +115,86 @@ def test_navigation_on_the_purchase_marks_it_and_links_to_the_depot(client: Test
     assert re.search(
         r'<a href="/purchases/new" aria-current="page">\s*Kauf erfassen\s*</a>', nav.group(1)
     )
+
+
+# The closed position of the wireframe: bought and sold completely with 50,00 gain.
+OLD_FIELDS = ORDER_1_FIELDS | {
+    "name": "Alt-Aktie",
+    "type": "STOCK",
+    "isin": "US0378331005",
+    "date": "2025-01-02",
+    "quantity": "10",
+    "price": "50,00",
+    "costs": "0",
+}
+OLD_SALE = {"date": "2025-05-02", "quantity": "10", "price": "55,00", "costs": "0"}
+OPEN_ROWS = [
+    f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00 0,00",
+    "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60",
+    f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 486,60",
+]
+CLOSED_ROW = f"Alt-Aktie Aktie geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH} 50,00"
+
+
+def _depot_with_a_closed_position(client: TestClient) -> None:
+    """Welt-ETF after the sale, Beispiel-Aktie, and Alt-Aktie sold completely."""
+    for fields in (ORDER_1_FIELDS, ORDER_2_FIELDS, STOCK_FIELDS, OLD_FIELDS):
+        assert client.post("/purchases", data=fields).status_code == 303
+    assert client.post("/positions/1/prices", data=AT_130).status_code == 303
+    assert _post_sale(client) == "/positions/1"
+    response = client.post("/positions/3/sales", data=OLD_SALE)
+    assert response.headers["location"] == "/positions/3"
+
+
+def test_depot_hides_the_closed_position_but_counts_its_realized_gain(
+    client: TestClient,
+) -> None:
+    _depot_with_a_closed_position(client)
+
+    rows = _rows(client.get("/").text)
+
+    assert rows == [HEADER, *OPEN_ROWS]
+
+
+def test_depot_with_closed_shows_the_closed_position_with_zero_shares(client: TestClient) -> None:
+    _depot_with_a_closed_position(client)
+
+    page = client.get("/?closed=1").text
+
+    assert _rows(page) == [HEADER, CLOSED_ROW, *OPEN_ROWS]
+    assert '<tr class="closed">' in page
+    assert re.search(r'<a href="/positions/3">\s*Alt-Aktie\s*</a>', page)
+    assert 'class="pos">50,00<' in page
+    assert 'class="pos">486,60<' in page
+
+
+def test_switch_links_to_the_depot_with_and_without_closed_positions(client: TestClient) -> None:
+    _depot_with_a_closed_position(client)
+
+    hidden = client.get("/").text
+    shown = client.get("/?closed=1").text
+
+    switch = r'<a [^>]*href="{}"[^>]*aria-checked="{}"[^>]*>\s*Geschlossene Positionen einblenden'
+    assert re.search(switch.format(r"/\?closed=1", "false"), hidden)
+    assert re.search(switch.format("/", "true"), shown)
+
+
+def test_switch_swaps_only_the_table_with_htmx(client: TestClient) -> None:
+    _depot_with_a_closed_position(client)
+
+    fragment = client.get("/?closed=1", headers=HX).text
+
+    assert "<nav>" not in fragment
+    assert "<h1>" not in fragment
+    assert 'id="depot-table"' in fragment
+    assert 'hx-target="#depot-table"' in fragment
+    assert _rows(fragment) == [HEADER, CLOSED_ROW, *OPEN_ROWS]
+
+
+def test_depot_page_has_the_table_to_swap(client: TestClient) -> None:
+    _depot_with_a_closed_position(client)
+
+    page = client.get("/").text
+
+    assert "<h1>Depot</h1>" in page
+    assert 'id="depot-table"' in page
