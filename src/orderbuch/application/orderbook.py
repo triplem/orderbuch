@@ -9,7 +9,7 @@ from orderbuch.domain.validation import (
     validate_price,
     validate_purchase,
 )
-from orderbuch.domain.valuation import PositionValue, value_position
+from orderbuch.domain.valuation import DepotValue, PositionValue, value_depot, value_position
 
 
 class Orderbook:
@@ -59,3 +59,13 @@ class Orderbook:
             purchases = uow.purchases.for_security(security_id)
             manual = uow.prices.for_security(security_id)
         return value_position(security, purchases, manual)
+
+    def depot(self) -> DepotValue:
+        with self._uow_factory() as uow:
+            holdings = [
+                (s, uow.purchases.for_security(s.id), uow.prices.for_security(s.id))
+                for s in uow.securities.all()
+                if s.id is not None
+            ]
+        # A security without purchases holds nothing, and value_position cannot value it.
+        return value_depot([value_position(s, p, m) for s, p, m in holdings if p])

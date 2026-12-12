@@ -7,6 +7,11 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
     nav { border-bottom: 1px solid #ddd; padding-bottom: .5rem; margin-bottom: 1rem; }
+    nav a { margin-right: 1.25rem; }
+    nav a[aria-current] { font-weight: bold; color: inherit; text-decoration: none; }
+    tr.sum td { font-weight: bold; border-top: 2px solid #999; }
+    .empty { border: 1px dashed #aaa; padding: 1.5rem; text-align: center; color: #666; }
+    .btn { display: inline-block; border: 1px solid #1a4fa0; border-radius: 4px; padding: .3rem .8rem; margin: .5rem .5rem 0 0; background: #1a4fa0; color: #fff; text-decoration: none; }
     table { border-collapse: collapse; width: 100%; }
     th, td { border-bottom: 1px solid #e3e3e3; padding: .35rem .5rem; text-align: right; }
     th:first-child, td:first-child { text-align: left; }
@@ -22,7 +27,10 @@
   </style>
 </head>
 <body>
-  <nav><a href="/kauf">Kauf erfassen</a></nav>
+  <nav>
+    <a href="/"{% if active == "depot" %} aria-current="page"{% endif %}>Depot</a>
+    <a href="/kauf"{% if active == "kauf" %} aria-current="page"{% endif %}>Kauf erfassen</a>
+  </nav>
   <main>{% block content %}{% endblock %}</main>
 </body>
 </html>
