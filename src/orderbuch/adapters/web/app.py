@@ -52,6 +52,13 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
+def _redirect(request: Request, location: str) -> Response:
+    """htmx follows HX-Redirect with a full page load; a plain form follows the 303."""
+    if _is_htmx(request):
+        return Response(headers={"HX-Redirect": location})
+    return RedirectResponse(location, status_code=303)
+
+
 def _purchase_response(
     request: Request, form: PurchaseForm, errors: list[FieldError] | None = None
 ) -> HTMLResponse:
@@ -92,10 +99,7 @@ def purchase_post(request: Request, fields: Annotated[PurchaseFields, Form()]) -
     result = _orderbook(request).record_purchase(form)
     if isinstance(result, list):
         return _purchase_response(request, form, result)
-    location = f"/positions/{result}"
-    if _is_htmx(request):
-        return Response(headers={"HX-Redirect": location})
-    return RedirectResponse(location, status_code=303)
+    return _redirect(request, f"/positions/{result}")
 
 
 def _form_amount(value: Decimal) -> str:
@@ -156,10 +160,7 @@ def order_edit_post(
     if isinstance(result, list):
         # The heading and the link back name the order as stored, not as typed.
         return _order_response(request, _stored_purchase(request, purchase_id), form, result)
-    location = f"/positions/{result}"
-    if _is_htmx(request):
-        return Response(headers={"HX-Redirect": location})
-    return RedirectResponse(location, status_code=303)
+    return _redirect(request, f"/positions/{result}")
 
 
 class SecurityFields(BaseModel):
@@ -209,10 +210,17 @@ def security_edit_post(
         raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
     if errors:
         return _security_response(request, _stored_security(request, security_id), fields, errors)
-    location = f"/positions/{security_id}"
-    if _is_htmx(request):
-        return Response(headers={"HX-Redirect": location})
-    return RedirectResponse(location, status_code=303)
+    return _redirect(request, f"/positions/{security_id}")
+
+
+@router.post("/orders/{purchase_id}/delete")
+def order_delete_post(request: Request, purchase_id: int) -> Response:
+    result = _orderbook(request).delete_purchase(purchase_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Order nicht gefunden")
+    if result.remaining == 0:
+        return _redirect(request, "/")
+    return _redirect(request, f"/positions/{result.security_id}")
 
 
 class PriceFields(BaseModel):
@@ -225,11 +233,13 @@ def _position_response(
     security_id: int,
     price_fields: PriceFields | None = None,
     errors: list[FieldError] | None = None,
-) -> HTMLResponse:
+) -> Response:
     """The whole page, or only its body when htmx swaps it in place."""
     position = _orderbook(request).position(security_id)
     if position is None:
-        raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
+        # 404 for an unknown security; one without purchases is kept but has no position.
+        _stored_security(request, security_id)
+        return _redirect(request, "/")
     template = "_position_body.html" if _is_htmx(request) else "position.html"
     context = {
         "position": position,
@@ -240,7 +250,7 @@ def _position_response(
 
 
 @router.get("/positions/{security_id}")
-def position_page(request: Request, security_id: int) -> HTMLResponse:
+def position_page(request: Request, security_id: int) -> Response:
     return _position_response(request, security_id)
 
 

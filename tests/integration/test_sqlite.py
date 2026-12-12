@@ -218,3 +218,48 @@ def test_updated_security_survives_reopening_with_its_purchases(tmp_path: Path) 
     assert old_isin is None
     assert others == [untouched, corrected]
     assert purchases == [purchase]
+
+
+def test_deleted_purchase_stays_deleted_and_keeps_security_and_prices(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        deleted = uow.purchases.add(_purchase(security.id))
+        kept = uow.purchases.add(_purchase(security.id))
+        assert deleted.id is not None
+        price = ManualPrice(security.id, date(2026, 12, 5), Decimal("130.00"))
+        uow.prices.upsert_manual(price)
+    with SqliteUnitOfWork(conn) as uow:
+        uow.purchases.delete(deleted.id)
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        read = uow.purchases.get(deleted.id)
+        purchases = uow.purchases.for_security(security.id)
+        securities = uow.securities.all()
+        prices = uow.prices.for_security(security.id)
+    conn.close()
+
+    assert read is None
+    assert purchases == [kept]
+    assert securities == [security]
+    assert prices == [price]
+
+
+def test_deleting_the_last_purchase_keeps_the_security(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        purchase = uow.purchases.add(_purchase(security.id))
+        assert purchase.id is not None
+
+    with SqliteUnitOfWork(connection) as uow:
+        uow.purchases.delete(purchase.id)
+        uow.purchases.delete(99)
+
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.purchases.for_security(security.id) == []
+        assert uow.securities.get(security.id) == security

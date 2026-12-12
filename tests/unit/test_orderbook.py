@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from conftest import FormFactory
 
-from orderbuch.application.orderbook import Orderbook
+from orderbuch.application.orderbook import DeleteResult, Orderbook
 from orderbuch.domain.model import Purchase, Security, SecurityType
 from orderbuch.domain.validation import FieldError
 
@@ -307,3 +307,52 @@ def test_invalid_security_correction_saves_nothing(
 def test_correct_unknown_security_is_none(orderbook: Orderbook) -> None:
     assert orderbook.correct_security(99, "Bank", "AKTIE", "DE0005140008") is None
     assert orderbook.correct_security(99, "", "", "") is None
+
+
+def test_delete_purchase_removes_order_2_and_counts_the_rest(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    assert orderbook.delete_purchase(2) == DeleteResult(security_id, remaining=1)
+    assert orderbook.purchase(2) is None
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert [o.purchase.id for o in position.orders] == [1]
+    assert position.cost == Decimal("1001.00")
+
+
+def test_deleting_the_only_order_leaves_none(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+
+    assert orderbook.delete_purchase(1) == DeleteResult(security_id, remaining=0)
+
+
+def test_delete_unknown_purchase_is_none(orderbook: Orderbook, purchase_form: FormFactory) -> None:
+    _both_orders(orderbook, purchase_form)
+
+    assert orderbook.delete_purchase(99) is None
+    assert orderbook.purchase(1) is not None
+    assert orderbook.purchase(2) is not None
+
+
+def test_security_without_purchases_is_left_out_but_kept(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    etf_id = orderbook.record_purchase(purchase_form())
+    aktie_id = orderbook.record_purchase(
+        purchase_form(name="Beispiel-Aktie", type="AKTIE", isin="DE0007164600", price="45,00")
+    )
+    assert isinstance(etf_id, int)
+    assert isinstance(aktie_id, int)
+    assert orderbook.record_price(aktie_id, "2026-12-05", "50,00") == []
+
+    assert orderbook.delete_purchase(2) == DeleteResult(aktie_id, remaining=0)
+
+    assert [p.security.id for p in orderbook.depot().positions] == [etf_id]
+    assert orderbook.position(aktie_id) is None
+    assert orderbook.security(aktie_id) is not None
+    assert [s.id for s in orderbook.securities()] == [aktie_id, etf_id]

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from orderbuch.domain.model import ManualPrice, Purchase, PurchaseForm, Security
 from orderbuch.domain.ports import Clock, UnitOfWork
@@ -14,6 +14,12 @@ from orderbuch.domain.validation import (
     validate_security,
 )
 from orderbuch.domain.valuation import DepotValue, PositionValue, value_depot, value_position
+
+
+@dataclass(frozen=True)
+class DeleteResult:
+    security_id: int
+    remaining: int  # orders the security still has after the deletion
 
 
 class Orderbook:
@@ -61,6 +67,16 @@ class Orderbook:
             uow.purchases.update(result)
         return result.security_id
 
+    def delete_purchase(self, purchase_id: int) -> DeleteResult | None:
+        """Delete a purchase; None means it is unknown."""
+        with self._uow_factory() as uow:
+            purchase = uow.purchases.get(purchase_id)
+            if purchase is None:
+                return None
+            uow.purchases.delete(purchase_id)
+            remaining = len(uow.purchases.for_security(purchase.security_id))
+        return DeleteResult(purchase.security_id, remaining)
+
     def security(self, security_id: int) -> Security | None:
         with self._uow_factory() as uow:
             return uow.securities.get(security_id)
@@ -101,12 +117,16 @@ class Orderbook:
             return uow.securities.all()
 
     def position(self, security_id: int) -> PositionValue | None:
+        """Value a position; None for an unknown security and for one without purchases."""
         with self._uow_factory() as uow:
             security = uow.securities.get(security_id)
             if security is None:
                 return None
             purchases = uow.purchases.for_security(security_id)
             manual = uow.prices.for_security(security_id)
+        # A security without purchases holds nothing, and value_position cannot value it.
+        if not purchases:
+            return None
         return value_position(security, purchases, manual)
 
     def depot(self) -> DepotValue:

@@ -109,6 +109,9 @@ class SqlitePurchaseRepository:
             ),
         )
 
+    def delete(self, id: int) -> None:
+        self._conn.execute("DELETE FROM trade WHERE id = ? AND kind = 'KAUF'", (id,))
+
     def for_security(self, id: int) -> list[Purchase]:
         rows = self._conn.execute(
             "SELECT id, security_id, date, quantity, price, costs, venue, note FROM trade"
