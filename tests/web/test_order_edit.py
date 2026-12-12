@@ -1,4 +1,4 @@
-from conftest import ORDER_1_FIELDS
+from conftest import ORDER_1_FIELDS, SALE_FIELDS
 from fastapi.testclient import TestClient
 from test_position import _page_with_both_orders, _rows, _text
 
@@ -165,3 +165,49 @@ def test_position_has_an_edit_link_per_order(client: TestClient) -> None:
 
     assert '<a href="/orders/2/edit">Bearbeiten</a>' in page
     assert '<a href="/orders/1/edit">Bearbeiten</a>' in page
+
+
+UNCOVERED = "Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt."
+
+
+def _with_the_sale(client: TestClient) -> None:
+    _page_with_both_orders(client)
+    assert client.post("/positions/1/sales", data=SALE_FIELDS).status_code == 303
+
+
+def test_correction_that_uncovers_the_sale_shows_the_message_in_the_form(
+    client: TestClient,
+) -> None:
+    _with_the_sale(client)
+
+    body = _edit(client, 2, {"quantity": "1"}, htmx=True)
+
+    assert "<html" not in body
+    assert '<form id="order-form"' in body
+    assert "Die Order wurde nicht geändert." in body
+    assert UNCOVERED in body
+    assert 'value="1"' in body
+    assert "Stück 3" in _text(client.get("/positions/1").text)
+
+
+def test_moving_an_order_that_uncovers_the_sale_shows_the_message_on_the_page(
+    client: TestClient,
+) -> None:
+    _with_the_sale(client)
+    aktie = ORDER_1_FIELDS | {"name": "Beispiel-Aktie", "type": "STOCK", "isin": "DE0007164600"}
+    assert client.post("/purchases", data=aktie).status_code == 303
+
+    body = _edit(client, 2, {"security_id": "2", "quantity": "5"})
+
+    assert "<html" in body
+    assert "Order vom 01.08.2025 bearbeiten" in body
+    assert UNCOVERED in body
+    assert "Stück 3" in _text(client.get("/positions/1").text)
+    assert "Stück 10" in _text(client.get("/positions/2").text)
+
+
+def test_a_sale_has_no_edit_form(client: TestClient) -> None:
+    _with_the_sale(client)
+
+    assert client.get("/orders/3/edit").status_code == 404
+    assert client.post("/orders/3/edit", data=ORDER_2_EDIT).status_code == 404
