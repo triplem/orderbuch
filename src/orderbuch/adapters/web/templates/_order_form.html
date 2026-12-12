@@ -1,0 +1,24 @@
+{% from "_field.html" import field %}
+{% set edit_url = "/orders/%d/edit"|format(purchase.id) %}
+<form id="order-form" method="post" action="{{ edit_url }}" hx-post="{{ edit_url }}" hx-target="this" hx-swap="outerHTML">
+  {% if errors %}
+  <p class="neg">Die Order wurde nicht geändert. Bitte die markierten Felder prüfen.</p>
+  {% endif %}
+  <div class="row">
+    <label for="security_id">Wertpapier *</label>
+    <select id="security_id" name="security_id"{% if "security_id" in errors %} class="err" aria-invalid="true"{% endif %}>
+      {% for security in securities %}
+      <option value="{{ security.id }}"{% if form.security_id == security.id|string %} selected{% endif %}>{{ security.name }} ({{ security.isin }})</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% if "security_id" in errors %}<p class="msg">{{ errors["security_id"] }}</p>{% endif %}
+  {{ field("date", "Datum *", errors, form.date, type="date") }}
+  {{ field("quantity", "Stück *", errors, form.quantity, attrs='inputmode="numeric" placeholder="ganze Zahl"') }}
+  {{ field("price", "Kaufkurs (€) *", errors, form.price, attrs='inputmode="decimal"') }}
+  {{ field("costs", "Kosten (€)", errors, form.costs, attrs='inputmode="decimal" placeholder="0,00"') }}
+  {{ field("venue", "Handelsplatz", errors, form.venue) }}
+  {{ field("note", "Notiz", errors, form.note) }}
+  <button type="submit">Speichern</button>
+  <a href="/positions/{{ purchase.security_id }}">Abbrechen</a>
+</form>
