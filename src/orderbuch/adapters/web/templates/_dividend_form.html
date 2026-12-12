@@ -1,5 +1,9 @@
 {% from "_field.html" import field %}
+{% if dividend %}
+{% set dividends_url = "/dividends/%d/edit"|format(dividend.id) %}
+{% else %}
 {% set dividends_url = "/positions/%d/dividends"|format(position.security.id) %}
+{% endif %}
 <form id="dividend-form" method="post" action="{{ dividends_url }}" hx-post="{{ dividends_url }}" hx-target="this" hx-swap="outerHTML">
   {% if errors %}
   <p class="neg">Die Dividende wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>

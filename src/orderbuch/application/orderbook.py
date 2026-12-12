@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.model import (
+    Dividend,
     DividendForm,
     ManualPrice,
     PurchaseForm,
@@ -119,6 +120,37 @@ class Orderbook:
                 return result
             uow.dividends.add(result)
         return []
+
+    def dividend(self, dividend_id: int) -> Dividend | None:
+        with self._uow_factory() as uow:
+            return uow.dividends.get(dividend_id)
+
+    def correct_dividend(
+        self, dividend_id: int, form: DividendForm
+    ) -> int | list[FieldError] | None:
+        """Store a corrected dividend and return the id of its security.
+
+        None means the dividend is unknown; a list says why the correction was rejected.
+        """
+        with self._uow_factory() as uow:
+            stored = uow.dividends.get(dividend_id)
+            if stored is None:
+                return None
+            # The form has no security, so a dividend stays with the one it was recorded for.
+            result = validate_dividend(form, stored.security_id, dividend_id, self._clock.today())
+            if isinstance(result, list):
+                return result
+            uow.dividends.update(result)
+        return stored.security_id
+
+    def delete_dividend(self, dividend_id: int) -> int | None:
+        """Delete a dividend and return the id of its security; None means it is unknown."""
+        with self._uow_factory() as uow:
+            stored = uow.dividends.get(dividend_id)
+            if stored is None:
+                return None
+            uow.dividends.delete(dividend_id)
+        return stored.security_id
 
     def purchase(self, purchase_id: int) -> Trade | None:
         with self._uow_factory() as uow:

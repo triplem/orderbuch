@@ -161,6 +161,25 @@ class SqliteDividendRepository:
         )
         return replace(d, id=cursor.lastrowid)
 
+    def get(self, id: int) -> Dividend | None:
+        row = self._conn.execute(
+            "SELECT id, security_id, date, amount, note FROM dividend WHERE id = ?",
+            (id,),
+        ).fetchone()
+        if row is None:
+            return None
+        id_, security_id, day, amount, note = row
+        return Dividend(id_, security_id, date.fromisoformat(day), Decimal(amount), note)
+
+    def update(self, d: Dividend) -> None:
+        self._conn.execute(
+            "UPDATE dividend SET security_id = ?, date = ?, amount = ?, note = ? WHERE id = ?",
+            (d.security_id, d.date.isoformat(), str(d.amount), d.note, d.id),
+        )
+
+    def delete(self, id: int) -> None:
+        self._conn.execute("DELETE FROM dividend WHERE id = ?", (id,))
+
     def for_security(self, id: int) -> list[Dividend]:
         rows = self._conn.execute(
             "SELECT id, date, amount, note FROM dividend WHERE security_id = ? ORDER BY date, id",
