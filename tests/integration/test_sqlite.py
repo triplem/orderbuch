@@ -461,3 +461,45 @@ def test_dividends_survive_reopening_exactly_and_per_security(tmp_path: Path) ->
     assert read == [june, december]
     assert str(read[0].amount) == "8.505"
     assert unknown == []
+
+
+def test_dividend_is_read_by_id_and_unknown_id_is_none(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        june = uow.dividends.add(
+            Dividend(None, security.id, date(2025, 6, 15), Decimal("8.50"), "Halbjahr")
+        )
+        assert june.id is not None
+
+        assert uow.dividends.get(june.id) == june
+        assert uow.dividends.get(99) is None
+
+
+def test_updated_and_deleted_dividends_survive_reopening(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        june = uow.dividends.add(
+            Dividend(None, security.id, date(2025, 6, 15), Decimal("8.50"), "Halbjahr")
+        )
+        december = uow.dividends.add(
+            Dividend(None, security.id, date(2025, 12, 15), Decimal("2.10"), None)
+        )
+        assert june.id is not None
+        corrected = Dividend(december.id, security.id, date(2025, 12, 16), Decimal("3.105"), "x")
+        uow.dividends.update(corrected)
+        uow.dividends.delete(june.id)
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        read = uow.dividends.for_security(security.id)
+        gone = uow.dividends.get(june.id)
+    conn.close()
+
+    assert read == [corrected]
+    assert str(read[0].amount) == "3.105"
+    assert gone is None
