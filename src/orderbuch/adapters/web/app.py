@@ -30,7 +30,7 @@ _EMPTY_FORM = PurchaseForm("", "", "ETF", "", "", "", "", "", "", "")
 router = APIRouter()
 
 
-class KaufFields(BaseModel):
+class PurchaseFields(BaseModel):
     security_id: str = ""
     name: str = ""
     type: str = ""
@@ -51,11 +51,11 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-def _kauf_response(
+def _purchase_response(
     request: Request, form: PurchaseForm, errors: list[FieldError] | None = None
 ) -> HTMLResponse:
     """The whole page, or only the form when htmx swaps it in place."""
-    template = "_kauf_form.html" if _is_htmx(request) else "kauf.html"
+    template = "_purchase_form.html" if _is_htmx(request) else "purchase.html"
     context = {
         "form": form,
         "errors": {e.field: e.message for e in errors or []},
@@ -71,33 +71,33 @@ def depot_page(request: Request) -> HTMLResponse:
 
 
 @router.get("/purchases/new")
-def kauf_page(request: Request) -> HTMLResponse:
-    return _kauf_response(request, _EMPTY_FORM)
+def purchase_page(request: Request) -> HTMLResponse:
+    return _purchase_response(request, _EMPTY_FORM)
 
 
 @router.get("/purchases/new/security-fields")
-def neues_wertpapier(request: Request, security_id: str = "") -> HTMLResponse:
+def security_fields(request: Request, security_id: str = "") -> HTMLResponse:
     """The fields of a new security, or nothing once a known security is chosen."""
     return _TEMPLATES.TemplateResponse(
         request,
-        "_neues_wertpapier.html",
+        "_security_fields.html",
         {"form": _EMPTY_FORM if not security_id else None, "errors": {}},
     )
 
 
 @router.post("/purchases")
-def kauf_post(request: Request, fields: Annotated[KaufFields, Form()]) -> Response:
+def purchase_post(request: Request, fields: Annotated[PurchaseFields, Form()]) -> Response:
     form = PurchaseForm(**fields.model_dump())
     result = _orderbook(request).record_purchase(form)
     if isinstance(result, list):
-        return _kauf_response(request, form, result)
+        return _purchase_response(request, form, result)
     location = f"/positions/{result}"
     if _is_htmx(request):
         return Response(headers={"HX-Redirect": location})
     return RedirectResponse(location, status_code=303)
 
 
-class KursFields(BaseModel):
+class PriceFields(BaseModel):
     date: str = ""
     price: str = ""
 
@@ -105,7 +105,7 @@ class KursFields(BaseModel):
 def _position_response(
     request: Request,
     security_id: int,
-    kurs: KursFields | None = None,
+    price_fields: PriceFields | None = None,
     errors: list[FieldError] | None = None,
 ) -> HTMLResponse:
     """The whole page, or only its body when htmx swaps it in place."""
@@ -115,7 +115,7 @@ def _position_response(
     template = "_position_body.html" if _is_htmx(request) else "position.html"
     context = {
         "position": position,
-        "kurs": kurs or KursFields(),
+        "price_fields": price_fields or PriceFields(),
         "errors": {e.field: e.message for e in errors or []},
     }
     return _TEMPLATES.TemplateResponse(request, template, context)
@@ -127,8 +127,8 @@ def position_page(request: Request, security_id: int) -> HTMLResponse:
 
 
 @router.post("/positions/{security_id}/prices")
-def kurs_post(
-    request: Request, security_id: int, fields: Annotated[KursFields, Form()]
+def price_post(
+    request: Request, security_id: int, fields: Annotated[PriceFields, Form()]
 ) -> Response:
     errors = _orderbook(request).record_price(security_id, fields.date, fields.price)
     if errors:

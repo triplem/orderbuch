@@ -2,12 +2,20 @@
 # [project.scripts] or FastAPI routes; naming them here marks them used.
 from orderbuch.adapters.web.app import (
     depot_page,
-    kauf_page,
-    kauf_post,
-    kurs_post,
-    neues_wertpapier,
     position_page,
+    price_post,
+    purchase_page,
+    purchase_post,
+    security_fields,
 )
 from orderbuch.main import main
 
-ENTRY_POINTS = (main, depot_page, kauf_page, kauf_post, kurs_post, neues_wertpapier, position_page)
+ENTRY_POINTS = (
+    main,
+    depot_page,
+    purchase_page,
+    purchase_post,
+    price_post,
+    security_fields,
+    position_page,
+)

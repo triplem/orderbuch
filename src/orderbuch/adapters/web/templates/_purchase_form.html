@@ -15,7 +15,7 @@
   </div>
   {% if "security_id" in errors %}<p class="msg">{{ errors["security_id"] }}</p>{% endif %}
   <div id="security-fields">
-    {% if not form.security_id %}{% include "_neues_wertpapier.html" %}{% endif %}
+    {% if not form.security_id %}{% include "_security_fields.html" %}{% endif %}
   </div>
   {{ field("date", "Datum *", errors, form.date, type="date") }}
   {{ field("quantity", "Stück *", errors, form.quantity, attrs='inputmode="numeric" placeholder="ganze Zahl"') }}
