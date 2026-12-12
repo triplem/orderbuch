@@ -3,6 +3,7 @@
 {% block title %}{{ security.name }} · Orderbuch{% endblock %}
 {% block content %}
 <h1>{{ security.name }} <span class="tag">{{ "Aktie" if security.type == "AKTIE" else "ETF" }}</span>
-  <span class="note">{{ security.isin }}</span></h1>
+  <span class="note">{{ security.isin }}</span>
+  <a href="/securities/{{ security.id }}/edit">Wertpapier bearbeiten</a></h1>
 {% include "_position_body.html" %}
 {% endblock %}
