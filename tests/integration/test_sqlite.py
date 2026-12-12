@@ -189,3 +189,32 @@ def test_updated_purchase_survives_reopening(tmp_path: Path) -> None:
     assert str(read.price) == "99.995"
     assert of_first == [untouched]
     assert of_other == [corrected]
+
+
+def test_updated_security_survives_reopening_with_its_purchases(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        untouched = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.AKTIE))
+        assert security.id is not None
+        purchase = uow.purchases.add(_purchase(security.id))
+    corrected = Security(security.id, "US0378331005", "Beispiel-Aktie", SecurityType.AKTIE)
+    with SqliteUnitOfWork(conn) as uow:
+        uow.securities.update(corrected)
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        read = uow.securities.get(security.id)
+        by_isin = uow.securities.by_isin("US0378331005")
+        old_isin = uow.securities.by_isin("IE00B4L5Y983")
+        others = uow.securities.all()
+        purchases = uow.purchases.for_security(security.id)
+    conn.close()
+
+    assert read == corrected
+    assert by_isin == corrected
+    assert old_isin is None
+    assert others == [untouched, corrected]
+    assert purchases == [purchase]

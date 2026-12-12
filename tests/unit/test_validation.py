@@ -6,6 +6,7 @@ from conftest import FormFactory
 
 from orderbuch.domain.model import Purchase, Security, SecurityType
 from orderbuch.domain.validation import (
+    DUPLICATE_ISIN,
     FieldError,
     is_valid_isin,
     parse_decimal,
@@ -13,6 +14,7 @@ from orderbuch.domain.validation import (
     validate_price,
     validate_purchase,
     validate_purchase_edit,
+    validate_security,
 )
 
 
@@ -257,3 +259,56 @@ def test_every_invalid_edit_field_is_reported_at_once(
 
     assert isinstance(result, list)
     assert {e.field for e in result} == set(changes)
+
+
+def test_valid_security_keeps_its_id_and_reads_the_isin_in_capitals() -> None:
+    assert validate_security(" Welt-ETF ", "ETF", " ie00b4l5y983 ", 3) == Security(
+        3, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF
+    )
+
+
+def test_valid_new_security_has_no_id() -> None:
+    assert validate_security("Bank", "AKTIE", "DE0005140008", None) == Security(
+        None, "DE0005140008", "Bank", SecurityType.AKTIE
+    )
+
+
+SECURITY_ERRORS = [
+    ("name", " ", "Bitte einen Namen angeben."),
+    ("type", "ANLEIHE", "Bitte ETF oder Aktie wählen."),
+    ("isin", "IE00B4", "Ungültige ISIN: zwei Buchstaben, neun Zeichen, eine Prüfziffer."),
+    ("isin", "IE00B4L5Y98X", "Ungültige ISIN: Prüfziffer stimmt nicht."),
+    ("isin", "IE00B4L5Y984", "Ungültige ISIN: Prüfziffer stimmt nicht."),
+]
+
+
+@pytest.mark.parametrize(("field", "text", "message"), SECURITY_ERRORS)
+def test_invalid_security_field_is_named_with_its_reason(
+    field: str, text: str, message: str
+) -> None:
+    fields = {"name": "Welt-ETF", "type": "ETF", "isin": "IE00B4L5Y983"} | {field: text}
+
+    result = validate_security(fields["name"], fields["type"], fields["isin"], 1)
+
+    assert result == [FieldError(field, message)]
+
+
+@pytest.mark.parametrize(("field", "text", "message"), SECURITY_ERRORS)
+def test_purchase_form_reports_the_security_errors_unchanged(
+    purchase_form: FormFactory, today: date, field: str, text: str, message: str
+) -> None:
+    assert _errors(purchase_form, today, **{field: text}) == {field: message}
+
+
+def test_every_invalid_security_field_is_reported_at_once() -> None:
+    assert validate_security("", "", "", 1) == [
+        FieldError("name", "Bitte einen Namen angeben."),
+        FieldError("type", "Bitte ETF oder Aktie wählen."),
+        FieldError("isin", "Ungültige ISIN: zwei Buchstaben, neun Zeichen, eine Prüfziffer."),
+    ]
+
+
+def test_duplicate_isin_message_names_the_other_security() -> None:
+    assert DUPLICATE_ISIN.format(name="Beispiel-Aktie") == (
+        "Diese ISIN gehört schon zu „Beispiel-Aktie“."
+    )
