@@ -1,12 +1,12 @@
 {% from "_field.html" import field %}
-<form id="kauf-form" method="post" action="/kauf" hx-post="/kauf" hx-target="this" hx-swap="outerHTML">
+<form id="purchase-form" method="post" action="/purchases" hx-post="/purchases" hx-target="this" hx-swap="outerHTML">
   {% if errors %}
   <p class="neg">Der Kauf wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
   {% endif %}
   <div class="row">
     <label for="security_id">Wertpapier</label>
     <select id="security_id" name="security_id"
-            hx-get="/kauf/neues-wertpapier" hx-trigger="change" hx-target="#neues-wertpapier">
+            hx-get="/purchases/new/security-fields" hx-trigger="change" hx-target="#security-fields">
       <option value="">Neues Wertpapier</option>
       {% for security in securities %}
       <option value="{{ security.id }}"{% if form.security_id == security.id|string %} selected{% endif %}>{{ security.name }} ({{ security.isin }})</option>
@@ -14,7 +14,7 @@
     </select>
   </div>
   {% if "security_id" in errors %}<p class="msg">{{ errors["security_id"] }}</p>{% endif %}
-  <div id="neues-wertpapier">
+  <div id="security-fields">
     {% if not form.security_id %}{% include "_neues_wertpapier.html" %}{% endif %}
   </div>
   {{ field("date", "Datum *", errors, form.date, type="date") }}

@@ -70,12 +70,12 @@ def depot_page(request: Request) -> HTMLResponse:
     return _TEMPLATES.TemplateResponse(request, "depot.html", context)
 
 
-@router.get("/kauf")
+@router.get("/purchases/new")
 def kauf_page(request: Request) -> HTMLResponse:
     return _kauf_response(request, _EMPTY_FORM)
 
 
-@router.get("/kauf/neues-wertpapier")
+@router.get("/purchases/new/security-fields")
 def neues_wertpapier(request: Request, security_id: str = "") -> HTMLResponse:
     """The fields of a new security, or nothing once a known security is chosen."""
     return _TEMPLATES.TemplateResponse(
@@ -85,13 +85,13 @@ def neues_wertpapier(request: Request, security_id: str = "") -> HTMLResponse:
     )
 
 
-@router.post("/kauf")
+@router.post("/purchases")
 def kauf_post(request: Request, fields: Annotated[KaufFields, Form()]) -> Response:
     form = PurchaseForm(**fields.model_dump())
     result = _orderbook(request).record_purchase(form)
     if isinstance(result, list):
         return _kauf_response(request, form, result)
-    location = f"/positionen/{result}"
+    location = f"/positions/{result}"
     if _is_htmx(request):
         return Response(headers={"HX-Redirect": location})
     return RedirectResponse(location, status_code=303)
@@ -121,12 +121,12 @@ def _position_response(
     return _TEMPLATES.TemplateResponse(request, template, context)
 
 
-@router.get("/positionen/{security_id}")
+@router.get("/positions/{security_id}")
 def position_page(request: Request, security_id: int) -> HTMLResponse:
     return _position_response(request, security_id)
 
 
-@router.post("/positionen/{security_id}/kurs")
+@router.post("/positions/{security_id}/prices")
 def kurs_post(
     request: Request, security_id: int, fields: Annotated[KursFields, Form()]
 ) -> Response:
@@ -135,7 +135,7 @@ def kurs_post(
         return _position_response(request, security_id, fields, errors)
     if _is_htmx(request):
         return _position_response(request, security_id)
-    return RedirectResponse(f"/positionen/{security_id}", status_code=303)
+    return RedirectResponse(f"/positions/{security_id}", status_code=303)
 
 
 def create_app(orderbook: Orderbook) -> FastAPI:

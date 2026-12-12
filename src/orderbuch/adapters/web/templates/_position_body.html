@@ -21,7 +21,7 @@
 </table>
 <p class="note">Neueste Order oben.</p>
 <h3>Kurs eintragen</h3>
-{% set kurs_url = "/positionen/%d/kurs"|format(security.id) %}
+{% set kurs_url = "/positions/%d/prices"|format(security.id) %}
 <form method="post" action="{{ kurs_url }}" hx-post="{{ kurs_url }}" hx-target="#position-body" hx-swap="outerHTML">
   {% if errors %}
   <p class="neg">Der Kurs wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
