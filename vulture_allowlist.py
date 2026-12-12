@@ -8,6 +8,8 @@ from orderbuch.adapters.web.app import (
     price_post,
     purchase_page,
     purchase_post,
+    security_edit_page,
+    security_edit_post,
     security_fields,
 )
 from orderbuch.main import main
@@ -22,4 +24,6 @@ ENTRY_POINTS = (
     position_page,
     order_edit_page,
     order_edit_post,
+    security_edit_page,
+    security_edit_post,
 )

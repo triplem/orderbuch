@@ -1,0 +1,9 @@
+{% set edit_url = "/securities/%d/edit"|format(security.id) %}
+<form id="security-form" method="post" action="{{ edit_url }}" hx-post="{{ edit_url }}" hx-target="this" hx-swap="outerHTML">
+  {% if errors %}
+  <p class="neg">Das Wertpapier wurde nicht geändert. Bitte die markierten Felder prüfen.</p>
+  {% endif %}
+  {% include "_security_fields.html" %}
+  <button type="submit">Speichern</button>
+  <a href="/positions/{{ security.id }}">Abbrechen</a>
+</form>

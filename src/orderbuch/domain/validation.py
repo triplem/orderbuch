@@ -17,6 +17,7 @@ NEW_SECURITY_ID = 0
 
 NOT_AN_AMOUNT = "Bitte einen Betrag angeben, etwa 100,00."
 UNKNOWN_SECURITY = "Bitte ein Wertpapier wählen."
+DUPLICATE_ISIN = "Diese ISIN gehört schon zu „{name}“."
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,10 @@ def is_valid_isin(text: str) -> bool:
         value = int(char) * (2 if position % 2 else 1)
         total += value - 9 if value > 9 else value  # noqa: PLR2004 - digit sum of a doubled digit
     return total % 10 == 0
+
+
+def normalize_isin(text: str) -> str:
+    return text.strip().upper()
 
 
 def parse_decimal(text: str) -> Decimal | None:
@@ -124,19 +129,22 @@ def _date(text: str, today: date, out: _Collector) -> date:
     return parsed
 
 
-def _new_security(form: PurchaseForm, out: _Collector) -> Security:
-    name = form.name.strip()
+def validate_security(
+    name: str, type_text: str, isin: str, security_id: int | None
+) -> Security | list[FieldError]:
+    """Check the master data of a security; the ISIN is read in capitals."""
+    out = _Collector()
+    name = name.strip()
     if not name:
         out.fail("name", "Bitte einen Namen angeben.")
-    if form.type not in SecurityType:
+    if type_text not in SecurityType:
         out.fail("type", "Bitte ETF oder Aktie wählen.")
-    isin = form.isin.strip().upper()
+    isin = normalize_isin(isin)
     if not _ISIN_SHAPE.fullmatch(isin):
         out.fail("isin", "Ungültige ISIN: zwei Buchstaben, neun Zeichen, eine Prüfziffer.")
     elif not is_valid_isin(isin):
         out.fail("isin", "Ungültige ISIN: Prüfziffer stimmt nicht.")
-    security_type = SecurityType(form.type) if form.type in SecurityType else SecurityType.ETF
-    return Security(None, isin, name, security_type)
+    return out.errors or Security(security_id, isin, name, SecurityType(type_text))
 
 
 def _known_security_id(text: str, out: _Collector) -> int:
@@ -166,11 +174,15 @@ def validate_purchase(
 ) -> tuple[Purchase | None, Security | None, list[FieldError]]:
     """Check a purchase; an empty security id asks for a new security from the form's fields."""
     out = _Collector()
+    security: Security | None = None
     if form.security_id.strip():
-        security = None
         security_id = _known_security_id(form.security_id, out)
     else:
-        security = _new_security(form, out)
+        checked = validate_security(form.name, form.type, form.isin, None)
+        if isinstance(checked, list):
+            out.errors.extend(checked)
+        else:
+            security = checked
         security_id = NEW_SECURITY_ID
     purchase = _purchase(form, None, security_id, today, out)
     if out.errors:

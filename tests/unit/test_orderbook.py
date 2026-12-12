@@ -4,7 +4,7 @@ from decimal import Decimal
 from conftest import FormFactory
 
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import Purchase
+from orderbuch.domain.model import Purchase, Security, SecurityType
 from orderbuch.domain.validation import FieldError
 
 
@@ -219,3 +219,91 @@ def test_rejected_correction_leaves_the_order_unchanged(
         FieldError("costs", "Die Kosten dürfen nicht negativ sein."),
     ]
     assert orderbook.purchase(2) == before
+
+
+def _two_securities(orderbook: Orderbook, purchase_form: FormFactory) -> tuple[int, int]:
+    """Welt-ETF with orders 1 and 2, and Beispiel-Aktie with one order."""
+    first_id = _both_orders(orderbook, purchase_form)
+    second_id = orderbook.record_purchase(
+        purchase_form(name="Beispiel-Aktie", type="AKTIE", isin="US0378331005", price="45,00")
+    )
+    assert isinstance(second_id, int)
+    return first_id, second_id
+
+
+def test_security_reads_a_stored_security(orderbook: Orderbook, purchase_form: FormFactory) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    assert orderbook.security(security_id) == Security(
+        security_id, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF
+    )
+    assert orderbook.security(99) is None
+
+
+def test_correct_security_stores_name_type_and_isin(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    assert orderbook.correct_security(security_id, "Bank", "AKTIE", "de0005140008") == []
+
+    corrected = Security(security_id, "DE0005140008", "Bank", SecurityType.AKTIE)
+    assert orderbook.security(security_id) == corrected
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.security == corrected
+    assert [o.purchase.id for o in position.orders] == [2, 1]
+
+
+def test_isin_of_another_security_names_that_security(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    first_id, _ = _two_securities(orderbook, purchase_form)
+    before = orderbook.security(first_id)
+
+    result = orderbook.correct_security(first_id, "Welt-ETF", "ETF", "us0378331005")
+
+    assert result == [FieldError("isin", "Diese ISIN gehört schon zu „Beispiel-Aktie“.")]
+    assert orderbook.security(first_id) == before
+
+
+def test_duplicate_isin_is_reported_with_the_other_errors(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    first_id, _ = _two_securities(orderbook, purchase_form)
+
+    result = orderbook.correct_security(first_id, " ", "ETF", "US0378331005")
+
+    assert result == [
+        FieldError("name", "Bitte einen Namen angeben."),
+        FieldError("isin", "Diese ISIN gehört schon zu „Beispiel-Aktie“."),
+    ]
+
+
+def test_keeping_its_own_isin_is_no_error(orderbook: Orderbook, purchase_form: FormFactory) -> None:
+    first_id, _ = _two_securities(orderbook, purchase_form)
+
+    assert orderbook.correct_security(first_id, "Welt-ETF neu", "ETF", "IE00B4L5Y983") == []
+    security = orderbook.security(first_id)
+    assert security is not None
+    assert security.name == "Welt-ETF neu"
+
+
+def test_invalid_security_correction_saves_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+    before = orderbook.security(security_id)
+
+    result = orderbook.correct_security(security_id, "", "ETF", "IE00B4L5Y984")
+
+    assert result == [
+        FieldError("name", "Bitte einen Namen angeben."),
+        FieldError("isin", "Ungültige ISIN: Prüfziffer stimmt nicht."),
+    ]
+    assert orderbook.security(security_id) == before
+
+
+def test_correct_unknown_security_is_none(orderbook: Orderbook) -> None:
+    assert orderbook.correct_security(99, "Bank", "AKTIE", "DE0005140008") is None
+    assert orderbook.correct_security(99, "", "", "") is None

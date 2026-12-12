@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import Purchase, PurchaseForm
+from orderbuch.domain.model import Purchase, PurchaseForm, Security
 from orderbuch.domain.validation import FieldError
 
 _HERE = Path(__file__).parent
@@ -157,6 +157,59 @@ def order_edit_post(
         # The heading and the link back name the order as stored, not as typed.
         return _order_response(request, _stored_purchase(request, purchase_id), form, result)
     location = f"/positions/{result}"
+    if _is_htmx(request):
+        return Response(headers={"HX-Redirect": location})
+    return RedirectResponse(location, status_code=303)
+
+
+class SecurityFields(BaseModel):
+    name: str = ""
+    type: str = ""
+    isin: str = ""
+
+
+def _stored_security(request: Request, security_id: int) -> Security:
+    security = _orderbook(request).security(security_id)
+    if security is None:
+        raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
+    return security
+
+
+def _security_response(
+    request: Request,
+    security: Security,
+    fields: SecurityFields,
+    errors: list[FieldError] | None = None,
+) -> HTMLResponse:
+    """The whole page, or only the form when htmx swaps it in place."""
+    template = "_security_form.html" if _is_htmx(request) else "security_edit.html"
+    context = {
+        "security": security,
+        "form": fields,
+        "errors": {e.field: e.message for e in errors or []},
+    }
+    return _TEMPLATES.TemplateResponse(request, template, context)
+
+
+@router.get("/securities/{security_id}/edit")
+def security_edit_page(request: Request, security_id: int) -> HTMLResponse:
+    security = _stored_security(request, security_id)
+    fields = SecurityFields(name=security.name, type=security.type.value, isin=security.isin)
+    return _security_response(request, security, fields)
+
+
+@router.post("/securities/{security_id}/edit")
+def security_edit_post(
+    request: Request, security_id: int, fields: Annotated[SecurityFields, Form()]
+) -> Response:
+    errors = _orderbook(request).correct_security(
+        security_id, fields.name, fields.type, fields.isin
+    )
+    if errors is None:
+        raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
+    if errors:
+        return _security_response(request, _stored_security(request, security_id), fields, errors)
+    location = f"/positions/{security_id}"
     if _is_htmx(request):
         return Response(headers={"HX-Redirect": location})
     return RedirectResponse(location, status_code=303)
