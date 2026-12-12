@@ -14,8 +14,12 @@
   <div><span>Marktwert</span>{{ position.market|eur }} €</div>
   <div><span>Unrealisierter Gewinn</span><b class="{{ gain_class(position.gain) }}">{{ position.gain|eur }} € · {{ position.gain_pct|pct }} %</b></div>
   <div><span>Realisierter Gewinn</span><b class="{{ gain_class(position.realized) }}">{{ position.realized|eur }} €</b></div>
+  <div><span>Dividenden</span><b class="{{ gain_class(position.dividends) }}">{{ position.dividends|eur }} €</b></div>
+  <div><span>Einstand aller Käufe</span>{{ position.total_cost|eur }} €</div>
+  <div><span>Gesamtgewinn</span><b class="{{ gain_class(position.total_gain) }}">{{ position.total_gain|eur }} € · {{ position.total_pct|pct }} %</b></div>
 </div>
 <a class="btn" href="/positions/{{ security.id }}/sales/new">Verkauf erfassen</a>
+<a class="btn" href="/positions/{{ security.id }}/dividends/new">Dividende erfassen</a>
 <h2>Kauforders</h2>
 <table>
   <tr><th>Datum</th><th>Stück</th><th>davon verkauft</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand offen (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Handelsplatz</th><th>Notiz</th><th></th></tr>
@@ -37,6 +41,18 @@
   {% endfor %}
 </table>
 <p class="note">Neuester Verkauf oben. Einstand FIFO: die ältesten Kauforders zuerst, ihre Kosten anteilig nach Stück.</p>
+{% endif %}
+<h2>Dividenden</h2>
+{% if position.dividend_list %}
+<table>
+  <tr><th>Datum</th><th>Betrag netto (€)</th><th>Notiz</th></tr>
+  {% for dividend in position.dividend_list %}
+  <tr><td>{{ dividend.date|german_date }}</td><td>{{ dividend.amount|eur }}</td><td>{{ dividend.note or "" }}</td></tr>
+  {% endfor %}
+</table>
+<p class="note">Neueste Dividende oben, Beträge netto.</p>
+{% else %}
+<p class="empty">Noch keine Dividenden erfasst.</p>
 {% endif %}
 <h3>Kurs eintragen</h3>
 {% set price_url = "/positions/%d/prices"|format(security.id) %}

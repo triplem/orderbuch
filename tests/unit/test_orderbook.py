@@ -4,8 +4,15 @@ from decimal import Decimal
 from conftest import FormFactory, SaleFormFactory
 
 from orderbuch.application.orderbook import DeleteResult, Orderbook
-from orderbuch.domain.model import Security, SecurityType, Trade, TradeKind
-from orderbuch.domain.validation import FieldError
+from orderbuch.domain.model import (
+    Dividend,
+    DividendForm,
+    Security,
+    SecurityType,
+    Trade,
+    TradeKind,
+)
+from orderbuch.domain.validation import DIVIDENDS_FIRST, FieldError
 
 
 def test_record_purchase_of_new_security_returns_its_id(
@@ -638,3 +645,154 @@ def test_a_sale_can_be_neither_corrected_nor_deleted(
     assert orderbook.correct_purchase(3, purchase_form(security_id=str(security_id))) is None
     assert orderbook.delete_purchase(3) is None
     _assert_unchanged(orderbook, security_id, orderbook.purchase(2))
+
+
+JUNE = DividendForm("15.06.2025", "8,50", "Halbjahr")
+DECEMBER = DividendForm("2025-12-15", "2,10", "")
+
+
+def _dividends(orderbook: Orderbook, security_id: int) -> list[Dividend]:
+    position = orderbook.position(security_id)
+    assert position is not None
+    return position.dividend_list
+
+
+def test_record_dividend_stores_both_dividends_and_values_the_total_gain(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+    assert orderbook.record_price(security_id, "2026-12-05", "130,00") == []
+
+    assert orderbook.record_dividend(security_id, JUNE) == []
+    assert orderbook.record_dividend(security_id, DECEMBER) == []
+
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.dividend_list == [
+        Dividend(2, security_id, date(2025, 12, 15), Decimal("2.10"), None),
+        Dividend(1, security_id, date(2025, 6, 15), Decimal("8.50"), "Halbjahr"),
+    ]
+    assert (position.dividends, position.total_cost, position.total_gain) == (
+        Decimal("10.60"),
+        Decimal("1602.00"),
+        Decimal("476.60"),
+    )
+    assert round(position.total_pct * 100, 2) == Decimal("29.75")
+
+
+def test_record_dividend_before_the_first_purchase_is_stored(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    assert orderbook.record_dividend(security_id, DividendForm("2024-01-02", "1", "")) == []
+    assert [d.date for d in _dividends(orderbook, security_id)] == [date(2024, 1, 2)]
+
+
+def test_record_invalid_dividend_saves_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+
+    result = orderbook.record_dividend(security_id, DividendForm("01.01.2030", "0", ""))
+
+    assert result == [
+        FieldError("date", "Das Datum darf nicht in der Zukunft liegen."),
+        FieldError("amount", "Der Betrag muss größer als 0 sein."),
+    ]
+    assert _dividends(orderbook, security_id) == []
+
+
+def test_record_dividend_of_unknown_security_is_none(orderbook: Orderbook) -> None:
+    assert orderbook.record_dividend(99, JUNE) is None
+    assert orderbook.record_dividend(99, DividendForm("", "abc", "")) is None
+
+
+def test_record_dividend_of_security_without_orders_is_none(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+    assert orderbook.delete_purchase(1) == DeleteResult(security_id, remaining=0)
+
+    assert orderbook.record_dividend(security_id, JUNE) is None
+
+
+DIVIDENDS_FIRST_ERROR = [FieldError("security_id", DIVIDENDS_FIRST)]
+
+
+def _only_order_with_a_dividend(orderbook: Orderbook, purchase_form: FormFactory) -> int:
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+    assert orderbook.record_dividend(security_id, JUNE) == []
+    return security_id
+
+
+def test_dividends_first_message() -> None:
+    assert DIVIDENDS_FIRST == "Zuerst die Dividenden dieses Wertpapiers löschen."
+
+
+def test_deleting_the_only_order_of_a_security_with_dividends_deletes_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _only_order_with_a_dividend(orderbook, purchase_form)
+    before = orderbook.purchase(1)
+
+    assert orderbook.delete_purchase(1) == DIVIDENDS_FIRST_ERROR
+    assert orderbook.purchase(1) == before
+    assert len(_dividends(orderbook, security_id)) == 1
+
+
+def test_moving_the_only_order_of_a_security_with_dividends_changes_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _only_order_with_a_dividend(orderbook, purchase_form)
+    other_id = orderbook.record_purchase(
+        purchase_form(name="Beispiel-Aktie", type="STOCK", isin="DE0007164600", price="45,00")
+    )
+    assert isinstance(other_id, int)
+    before = orderbook.purchase(1)
+
+    moved = purchase_form(security_id=str(other_id))
+    assert orderbook.correct_purchase(1, moved) == DIVIDENDS_FIRST_ERROR
+    assert orderbook.purchase(1) == before
+    assert len(_dividends(orderbook, security_id)) == 1
+    other = orderbook.position(other_id)
+    assert other is not None
+    assert [o.purchase.id for o in other.orders] == [2]
+
+
+def test_correcting_the_only_order_without_moving_it_is_stored(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _only_order_with_a_dividend(orderbook, purchase_form)
+
+    corrected = purchase_form(security_id=str(security_id), quantity="11")
+    assert orderbook.correct_purchase(1, corrected) == security_id
+    order = orderbook.purchase(1)
+    assert order is not None
+    assert order.quantity == 11
+
+
+def test_deleting_one_of_two_orders_of_a_security_with_dividends_deletes(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+    assert orderbook.record_dividend(security_id, JUNE) == []
+
+    assert orderbook.delete_purchase(2) == DeleteResult(security_id, remaining=1)
+
+
+def test_purchase_with_a_sale_left_is_not_the_last_order(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+    assert orderbook.record_sale(security_id, sale_form(quantity="4")) == []
+    assert orderbook.record_dividend(security_id, JUNE) == []
+    # The sale is an order too, so the security keeps an order and the stock decides.
+    assert orderbook.delete_purchase(1) == [
+        FieldError(
+            "quantity", "Danach wäre der Verkauf vom 01.10.2025 über 4 Stück nicht mehr gedeckt."
+        )
+    ]

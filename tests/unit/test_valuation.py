@@ -5,6 +5,7 @@ import pytest
 
 from orderbuch.domain.fifo import OpenLot
 from orderbuch.domain.model import (
+    Dividend,
     ManualPrice,
     PriceOrigin,
     PricePoint,
@@ -256,6 +257,59 @@ def test_position_without_manual_price_is_valued_at_the_sale_price() -> None:
 
     assert position.price == PricePoint(date(2025, 10, 1), Decimal("140.00"), PriceOrigin.ORDER)
     assert position.market == Decimal("420.00")
+
+
+# The dividends of the intent, net (AC-3).
+JUNE = Dividend(1, 1, date(2025, 6, 15), Decimal("8.50"), "Halbjahr")
+DECEMBER = Dividend(2, 1, date(2025, 12, 15), Decimal("2.10"), None)
+
+
+def test_position_with_both_dividends_has_the_total_gain_of_the_intent() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER])
+
+    assert position.dividends == Decimal("10.60")
+    assert position.total_cost == Decimal("1602.00")
+    assert position.total_gain == Decimal("476.60")
+    assert position.total_pct == Decimal("476.60") / Decimal("1602.00")
+    assert round(position.total_pct * 100, 2) == Decimal("29.75")
+
+
+def test_position_lists_its_dividends_newest_first() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], [JUNE, DECEMBER])
+
+    assert position.dividend_list == [DECEMBER, JUNE]
+
+
+def test_dividends_of_the_same_day_list_the_one_recorded_last_first() -> None:
+    again = Dividend(3, 1, JUNE.date, Decimal("1.00"), None)
+
+    position = value_position(WELT_ETF, [ORDER_1], [], [again, JUNE])
+
+    assert position.dividend_list == [again, JUNE]
+
+
+def test_position_without_dividends_has_the_unrealized_gain_as_total() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], [])
+
+    assert position.dividends == Decimal(0)
+    assert position.dividend_list == []
+    assert position.total_cost == Decimal("1602.00")
+    assert position.total_gain == Decimal("348.00")
+    assert position.total_pct == position.gain_pct
+
+
+def test_closed_position_totals_its_realized_gain_and_dividends() -> None:
+    rest = Trade(
+        4, 1, TradeKind.SELL, date(2025, 11, 1), 3, Decimal("130.00"), Decimal(0), None, None
+    )
+
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE, rest], [AT_130], [JUNE])
+
+    assert position.closed
+    assert position.gain == Decimal(0)
+    assert position.total_cost == Decimal("1602.00")
+    assert position.total_gain == position.realized + Decimal("8.50")
+    assert position.total_pct == position.total_gain / Decimal("1602.00")
 
 
 # The second position of the wireframe: 20 x 45,00 + 100,00 costs, valued at its order price.

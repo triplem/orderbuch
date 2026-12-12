@@ -6,7 +6,14 @@ from pathlib import Path
 import pytest
 
 from orderbuch.adapters.sqlite import OutdatedDataFile, SqliteUnitOfWork, open_database
-from orderbuch.domain.model import ManualPrice, Security, SecurityType, Trade, TradeKind
+from orderbuch.domain.model import (
+    Dividend,
+    ManualPrice,
+    Security,
+    SecurityType,
+    Trade,
+    TradeKind,
+)
 
 WELT_ETF = Security(None, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
 
@@ -48,8 +55,8 @@ def test_security_and_purchase_survive_reopening(tmp_path: Path) -> None:
     assert str(read.costs) == "0.995"
 
 
-def test_schema_has_user_version_2(connection: sqlite3.Connection) -> None:
-    assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+def test_schema_has_user_version_3(connection: sqlite3.Connection) -> None:
+    assert connection.execute("PRAGMA user_version").fetchone() == (3,)
 
 
 def _file_of_version(path: Path, version: int) -> None:
@@ -60,7 +67,7 @@ def _file_of_version(path: Path, version: int) -> None:
     conn.close()
 
 
-@pytest.mark.parametrize("version", [1, 3])
+@pytest.mark.parametrize("version", [1, 2, 4])
 def test_file_of_another_version_is_rejected_and_left_unchanged(
     tmp_path: Path, version: int
 ) -> None:
@@ -402,3 +409,55 @@ def test_sales_survive_reopening(tmp_path: Path) -> None:
 
     assert read == [buy, *sales]
     assert [str(t.costs) for t in read[1:]] == ["2.005", "2.005"]
+
+
+def test_schema_has_the_dividend_table(connection: sqlite3.Connection) -> None:
+    columns = connection.execute(
+        "SELECT name, type, \"notnull\" FROM pragma_table_info('dividend')"
+    )
+
+    assert columns.fetchall() == [
+        ("id", "INTEGER", 0),
+        ("security_id", "INTEGER", 1),
+        ("date", "TEXT", 1),
+        ("amount", "TEXT", 1),
+        ("note", "TEXT", 0),
+    ]
+
+
+def test_dividend_of_an_unknown_security_is_rejected(connection: sqlite3.Connection) -> None:
+    dividend = Dividend(None, 99, date(2025, 6, 15), Decimal("8.50"), None)
+
+    with pytest.raises(sqlite3.IntegrityError), SqliteUnitOfWork(connection) as uow:
+        uow.dividends.add(dividend)
+
+
+def test_dividends_survive_reopening_exactly_and_per_security(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        other = uow.securities.add(
+            Security(None, "DE0007164600", "Beispiel-Aktie", SecurityType.STOCK)
+        )
+        assert security.id is not None
+        assert other.id is not None
+        december = uow.dividends.add(
+            Dividend(None, security.id, date(2025, 12, 15), Decimal("2.10"), None)
+        )
+        june = uow.dividends.add(
+            Dividend(None, security.id, date(2025, 6, 15), Decimal("8.505"), "Halbjahr")
+        )
+        uow.dividends.add(Dividend(None, other.id, date(2025, 6, 15), Decimal("1"), None))
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        read = uow.dividends.for_security(security.id)
+        unknown = uow.dividends.for_security(99)
+    conn.close()
+
+    assert december.id is not None
+    assert read == [june, december]
+    assert str(read[0].amount) == "8.505"
+    assert unknown == []

@@ -5,7 +5,7 @@ import pytest
 from conftest import FormFactory, SaleFormFactory
 
 from orderbuch.domain.fifo import Uncovered
-from orderbuch.domain.model import Security, SecurityType, Trade, TradeKind
+from orderbuch.domain.model import Dividend, DividendForm, Security, SecurityType, Trade, TradeKind
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
     FieldError,
@@ -13,6 +13,7 @@ from orderbuch.domain.validation import (
     parse_decimal,
     parse_quantity,
     uncovered_error,
+    validate_dividend,
     validate_price,
     validate_purchase,
     validate_purchase_edit,
@@ -402,3 +403,64 @@ def test_uncovered_sale_without_a_new_sale_names_the_sale() -> None:
     assert (
         error.message == "Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt."
     )
+
+
+@pytest.mark.parametrize(
+    ("form", "expected"),
+    [
+        (
+            DividendForm("2025-06-15", "8,50", " Halbjahr "),
+            Dividend(None, 7, date(2025, 6, 15), Decimal("8.50"), "Halbjahr"),
+        ),
+        (
+            DividendForm("15.12.2025", "2.10", ""),
+            Dividend(None, 7, date(2025, 12, 15), Decimal("2.10"), None),
+        ),
+    ],
+)
+def test_valid_dividend_is_read_with_its_security(
+    today: date, form: DividendForm, expected: Dividend
+) -> None:
+    assert validate_dividend(form, 7, None, today) == expected
+
+
+def test_corrected_dividend_keeps_its_id(today: date) -> None:
+    result = validate_dividend(DividendForm("2025-12-15", "3,10", ""), 7, 2, today)
+
+    assert isinstance(result, Dividend)
+    assert result.id == 2
+
+
+def test_dividend_on_a_day_without_stock_is_valid(today: date) -> None:
+    # The stock is not checked: ex-date and pay date lie apart (AC-7).
+    result = validate_dividend(DividendForm("1999-01-04", "1,00", ""), 7, None, today)
+
+    assert isinstance(result, Dividend)
+
+
+@pytest.mark.parametrize(
+    ("field", "text", "message"),
+    [
+        ("date", "01.01.2030", "Das Datum darf nicht in der Zukunft liegen."),
+        ("date", "", "Bitte ein gültiges Datum angeben."),
+        ("amount", "0", "Der Betrag muss größer als 0 sein."),
+        ("amount", "\N{MINUS SIGN}1,00", "Der Betrag muss größer als 0 sein."),
+        ("amount", "abc", "Bitte einen Betrag angeben, etwa 100,00."),
+        ("amount", "", "Bitte einen Betrag angeben."),
+    ],
+)
+def test_invalid_dividend_field_is_named_with_its_reason(
+    today: date, field: str, text: str, message: str
+) -> None:
+    form = DividendForm(**({"date": "2025-06-15", "amount": "8,50", "note": ""} | {field: text}))
+
+    assert validate_dividend(form, 7, None, today) == [FieldError(field, message)]
+
+
+def test_every_invalid_dividend_field_is_reported_at_once(today: date) -> None:
+    errors = validate_dividend(DividendForm("01.01.2030", "0", ""), 7, None, today)
+
+    assert errors == [
+        FieldError("date", "Das Datum darf nicht in der Zukunft liegen."),
+        FieldError("amount", "Der Betrag muss größer als 0 sein."),
+    ]

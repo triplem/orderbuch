@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% set security = position.security %}
+{% block title %}Dividende {{ security.name }} · Orderbuch{% endblock %}
+{% block content %}
+<h1>Dividende {{ security.name }}</h1>
+{% include "_dividend_form.html" %}
+{% endblock %}

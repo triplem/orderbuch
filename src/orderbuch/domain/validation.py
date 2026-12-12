@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from orderbuch.domain.fifo import Uncovered
 from orderbuch.domain.model import (
+    Dividend,
+    DividendForm,
     PurchaseForm,
     SaleForm,
     Security,
@@ -26,6 +28,7 @@ NEW_SECURITY_ID = 0
 NOT_AN_AMOUNT = "Bitte einen Betrag angeben, etwa 100,00."
 UNKNOWN_SECURITY = "Bitte ein Wertpapier wählen."
 DUPLICATE_ISIN = "Diese ISIN gehört schon zu „{name}“."
+DIVIDENDS_FIRST = "Zuerst die Dividenden dieses Wertpapiers löschen."
 
 
 @dataclass(frozen=True)
@@ -104,16 +107,16 @@ def _quantity(text: str, out: _Collector) -> int:
     return 0
 
 
-def _price(text: str, label: str, out: _Collector) -> Decimal:
+def _positive(field: str, text: str, label: str, out: _Collector) -> Decimal:
     if not text.strip():
-        out.fail("price", f"Bitte einen {label} angeben.")
+        out.fail(field, f"Bitte einen {label} angeben.")
         return Decimal(0)
-    price = parse_decimal(text)
-    if price is None:
-        out.fail("price", NOT_AN_AMOUNT)
-    elif price <= 0:
-        out.fail("price", f"Der {label} muss größer als 0 sein.")
-    return price or Decimal(0)
+    amount = parse_decimal(text)
+    if amount is None:
+        out.fail(field, NOT_AN_AMOUNT)
+    elif amount <= 0:
+        out.fail(field, f"Der {label} muss größer als 0 sein.")
+    return amount or Decimal(0)
 
 
 def _costs(text: str, out: _Collector) -> Decimal:
@@ -171,7 +174,7 @@ def _purchase(
         kind=TradeKind.BUY,
         date=_date(form.date, today, out),
         quantity=_quantity(form.quantity, out),
-        price=_price(form.price, "Kaufkurs", out),
+        price=_positive("price", form.price, "Kaufkurs", out),
         costs=_costs(form.costs, out),
         venue=form.venue.strip() or None,
         note=form.note.strip() or None,
@@ -218,12 +221,27 @@ def validate_sale(form: SaleForm, security_id: int, today: date) -> Trade | list
         kind=TradeKind.SELL,
         date=_date(form.date, today, out),
         quantity=_quantity(form.quantity, out),
-        price=_price(form.price, "Verkaufskurs", out),
+        price=_positive("price", form.price, "Verkaufskurs", out),
         costs=_costs(form.costs, out),
         venue=form.venue.strip() or None,
         note=form.note.strip() or None,
     )
     return out.errors or sale
+
+
+def validate_dividend(
+    form: DividendForm, security_id: int, dividend_id: int | None, today: date
+) -> Dividend | list[FieldError]:
+    """Check date and amount only; ex-date and pay date lie apart, so the stock is not asked."""
+    out = _Collector()
+    dividend = Dividend(
+        id=dividend_id,
+        security_id=security_id,
+        date=_date(form.date, today, out),
+        amount=_positive("amount", form.amount, "Betrag", out),
+        note=form.note.strip() or None,
+    )
+    return out.errors or dividend
 
 
 def uncovered_error(u: Uncovered, new_sale: Trade | None) -> FieldError:

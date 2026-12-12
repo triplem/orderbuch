@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS security (
@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS price (
     source TEXT NOT NULL CHECK (source IN ('MANUAL')),
     UNIQUE (security_id, date, source)
 );
+CREATE TABLE IF NOT EXISTS dividend (
+    id INTEGER PRIMARY KEY,
+    security_id INTEGER NOT NULL REFERENCES security(id),
+    date TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    note TEXT
+);
 """
 
 
@@ -42,7 +49,6 @@ class OutdatedDataFile(Exception):  # noqa: N818 - the name the spec of ext-0004
 
 
 def _prepare(conn: sqlite3.Connection, path: Path) -> None:
-    conn.execute("PRAGMA foreign_keys = ON")
     (version,) = conn.execute("PRAGMA user_version").fetchone()
     # A new file has version 0 and gets the schema.
     if version == 0:
@@ -59,8 +65,11 @@ def open_database(path: Path) -> sqlite3.Connection:
     Raises sqlite3.Error, and OutdatedDataFile for a file of another schema version.
     """
     # The web server runs sync routes in worker threads; SqliteUnitOfWork serialises access.
-    conn = sqlite3.connect(path, autocommit=False, check_same_thread=False)
+    conn = sqlite3.connect(path, autocommit=True, check_same_thread=False)
     try:
+        # SQLite ignores this pragma inside a transaction, and autocommit=False opens one at once.
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.autocommit = False
         _prepare(conn, path)
     except sqlite3.Error, OutdatedDataFile:
         conn.close()
