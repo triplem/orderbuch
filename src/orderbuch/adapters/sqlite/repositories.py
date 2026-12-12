@@ -3,7 +3,14 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
-from orderbuch.domain.model import ManualPrice, Security, SecurityType, Trade, TradeKind
+from orderbuch.domain.model import (
+    Dividend,
+    ManualPrice,
+    Security,
+    SecurityType,
+    Trade,
+    TradeKind,
+)
 
 _SELECT_TRADE = "SELECT id, security_id, kind, date, quantity, price, costs, venue, note FROM trade"
 
@@ -141,3 +148,25 @@ class SqlitePriceRepository:
             (id,),
         ).fetchall()
         return [ManualPrice(id, date.fromisoformat(day), Decimal(price)) for day, price in rows]
+
+
+class SqliteDividendRepository:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def add(self, d: Dividend) -> Dividend:
+        cursor = self._conn.execute(
+            "INSERT INTO dividend (security_id, date, amount, note) VALUES (?, ?, ?, ?)",
+            (d.security_id, d.date.isoformat(), str(d.amount), d.note),
+        )
+        return replace(d, id=cursor.lastrowid)
+
+    def for_security(self, id: int) -> list[Dividend]:
+        rows = self._conn.execute(
+            "SELECT id, date, amount, note FROM dividend WHERE security_id = ? ORDER BY date, id",
+            (id,),
+        ).fetchall()
+        return [
+            Dividend(id_, id, date.fromisoformat(day), Decimal(amount), note)
+            for id_, day, amount, note in rows
+        ]

@@ -41,6 +41,17 @@ class Trade:
 
 
 @dataclass(frozen=True)
+class Dividend:
+    """A dividend as paid out, net; it has neither shares nor a price."""
+
+    id: int | None
+    security_id: int
+    date: date
+    amount: Decimal
+    note: str | None
+
+
+@dataclass(frozen=True)
 class ManualPrice:
     security_id: int
     date: date
@@ -79,4 +90,13 @@ class SaleForm:
     price: str
     costs: str
     venue: str
+    note: str
+
+
+@dataclass(frozen=True)
+class DividendForm:
+    """The dividend form as typed, so a rejected form can be shown again unchanged."""
+
+    date: str
+    amount: str
     note: str

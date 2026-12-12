@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import PurchaseForm, SaleForm, Security, Trade
+from orderbuch.domain.model import DividendForm, PurchaseForm, SaleForm, Security, Trade
 from orderbuch.domain.validation import FieldError
 
 _HERE = Path(__file__).parent
@@ -276,6 +276,46 @@ def sale_post(
         raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
     if errors:
         return _sale_response(request, security_id, form, errors)
+    return _redirect(request, f"/positions/{security_id}")
+
+
+class DividendFields(BaseModel):
+    date: str = ""
+    amount: str = ""
+    note: str = ""
+
+
+def _dividend_response(
+    request: Request, security_id: int, form: DividendForm, errors: list[FieldError] | None = None
+) -> HTMLResponse:
+    """The whole page, or only the form when htmx swaps it in place."""
+    position = _orderbook(request).position(security_id)
+    if position is None:
+        raise HTTPException(status_code=404, detail="Position nicht gefunden")
+    template = "_dividend_form.html" if _is_htmx(request) else "dividend_new.html"
+    context = {
+        "position": position,
+        "form": form,
+        "errors": {e.field: e.message for e in errors or []},
+    }
+    return _TEMPLATES.TemplateResponse(request, template, context)
+
+
+@router.get("/positions/{security_id}/dividends/new")
+def dividend_page(request: Request, security_id: int) -> HTMLResponse:
+    return _dividend_response(request, security_id, DividendForm("", "", ""))
+
+
+@router.post("/positions/{security_id}/dividends")
+def dividend_post(
+    request: Request, security_id: int, fields: Annotated[DividendFields, Form()]
+) -> Response:
+    form = DividendForm(**fields.model_dump())
+    errors = _orderbook(request).record_dividend(security_id, form)
+    if errors is None:
+        raise HTTPException(status_code=404, detail="Position nicht gefunden")
+    if errors:
+        return _dividend_response(request, security_id, form, errors)
     return _redirect(request, f"/positions/{security_id}")
 
 

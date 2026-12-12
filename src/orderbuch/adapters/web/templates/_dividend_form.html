@@ -1,0 +1,12 @@
+{% from "_field.html" import field %}
+{% set dividends_url = "/positions/%d/dividends"|format(position.security.id) %}
+<form id="dividend-form" method="post" action="{{ dividends_url }}" hx-post="{{ dividends_url }}" hx-target="this" hx-swap="outerHTML">
+  {% if errors %}
+  <p class="neg">Die Dividende wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
+  {% endif %}
+  {{ field("date", "Datum *", errors, form.date, type="date") }}
+  {{ field("amount", "Betrag netto (€) *", errors, form.amount, attrs='inputmode="decimal"') }}
+  {{ field("note", "Notiz", errors, form.note) }}
+  <button type="submit">Speichern</button>
+  <a href="/positions/{{ position.security.id }}">Abbrechen</a>
+</form>

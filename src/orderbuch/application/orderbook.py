@@ -2,14 +2,24 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
-from orderbuch.domain.model import ManualPrice, PurchaseForm, SaleForm, Security, Trade, TradeKind
+from orderbuch.domain.model import (
+    DividendForm,
+    ManualPrice,
+    PurchaseForm,
+    SaleForm,
+    Security,
+    Trade,
+    TradeKind,
+)
 from orderbuch.domain.ports import Clock, UnitOfWork
 from orderbuch.domain.validation import (
+    DIVIDENDS_FIRST,
     DUPLICATE_ISIN,
     UNKNOWN_SECURITY,
     FieldError,
     normalize_isin,
     uncovered_error,
+    validate_dividend,
     validate_price,
     validate_purchase,
     validate_purchase_edit,
@@ -45,6 +55,17 @@ def _uncovered(
         allocation = allocate_fifo(trades)
         if isinstance(allocation, Uncovered):
             return [uncovered_error(allocation, None)]
+    return []
+
+
+def _dividends_first(uow: UnitOfWork, purchase_id: int, security_id: int) -> list[FieldError]:
+    """Refuse to take the last order of a security with dividends (ext-0005, AC-9).
+
+    A dividend is shown on its position, so it must not be left without one.
+    """
+    others = [t for t in uow.trades.for_security(security_id) if t.id != purchase_id]
+    if not others and uow.dividends.for_security(security_id):
+        return [FieldError("security_id", DIVIDENDS_FIRST)]
     return []
 
 
@@ -85,6 +106,20 @@ class Orderbook:
             uow.trades.add(result)
         return []
 
+    def record_dividend(self, security_id: int, form: DividendForm) -> list[FieldError] | None:
+        """Store a dividend; an empty list means stored, None a security without a position."""
+        result = validate_dividend(form, security_id, None, self._clock.today())
+        with self._uow_factory() as uow:
+            if uow.securities.get(security_id) is None:
+                return None
+            # Without an order there is no position to show the dividend on (AC-9).
+            if not uow.trades.for_security(security_id):
+                return None
+            if isinstance(result, list):
+                return result
+            uow.dividends.add(result)
+        return []
+
     def purchase(self, purchase_id: int) -> Trade | None:
         with self._uow_factory() as uow:
             return _purchase(uow, purchase_id)
@@ -106,6 +141,10 @@ class Orderbook:
                 return None
             if uow.securities.get(result.security_id) is None:
                 return [FieldError("security_id", UNKNOWN_SECURITY)]
+            if stored.security_id != result.security_id and (
+                errors := _dividends_first(uow, purchase_id, stored.security_id)
+            ):
+                return errors
             security_ids = list(dict.fromkeys((stored.security_id, result.security_id)))
             if errors := _uncovered(uow, purchase_id, result, security_ids):
                 return errors
@@ -118,6 +157,8 @@ class Orderbook:
             purchase = _purchase(uow, purchase_id)
             if purchase is None:
                 return None
+            if errors := _dividends_first(uow, purchase_id, purchase.security_id):
+                return errors
             if errors := _uncovered(uow, purchase_id, None, [purchase.security_id]):
                 return errors
             uow.trades.delete(purchase_id)
@@ -171,10 +212,11 @@ class Orderbook:
                 return None
             trades = uow.trades.for_security(security_id)
             manual = uow.prices.for_security(security_id)
+            dividends = uow.dividends.for_security(security_id)
         # A security without purchases holds nothing, and value_position cannot value it.
         if not trades:
             return None
-        return value_position(security, trades, manual)
+        return value_position(security, trades, manual, dividends)
 
     def depot(self, include_closed: bool = False) -> DepotValue:
         """Value every position; closed ones are listed on request but always summed."""

@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from orderbuch.domain.fifo import Uncovered
 from orderbuch.domain.model import (
+    Dividend,
+    DividendForm,
     PurchaseForm,
     SaleForm,
     Security,
@@ -26,6 +28,7 @@ NEW_SECURITY_ID = 0
 NOT_AN_AMOUNT = "Bitte einen Betrag angeben, etwa 100,00."
 UNKNOWN_SECURITY = "Bitte ein Wertpapier wählen."
 DUPLICATE_ISIN = "Diese ISIN gehört schon zu „{name}“."
+DIVIDENDS_FIRST = "Zuerst die Dividenden dieses Wertpapiers löschen."
 
 
 @dataclass(frozen=True)
@@ -224,6 +227,21 @@ def validate_sale(form: SaleForm, security_id: int, today: date) -> Trade | list
         note=form.note.strip() or None,
     )
     return out.errors or sale
+
+
+def validate_dividend(
+    form: DividendForm, security_id: int, dividend_id: int | None, today: date
+) -> Dividend | list[FieldError]:
+    """Check date and amount only; ex-date and pay date lie apart, so the stock is not asked."""
+    out = _Collector()
+    dividend = Dividend(
+        id=dividend_id,
+        security_id=security_id,
+        date=_date(form.date, today, out),
+        amount=_positive("amount", form.amount, "Betrag", out),
+        note=form.note.strip() or None,
+    )
+    return out.errors or dividend
 
 
 def uncovered_error(u: Uncovered, new_sale: Trade | None) -> FieldError:

@@ -3,7 +3,15 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from orderbuch.domain.fifo import OpenLot, RealizedSale, Uncovered, allocate_fifo
-from orderbuch.domain.model import ManualPrice, PriceOrigin, PricePoint, Security, Trade
+from orderbuch.domain.model import (
+    Dividend,
+    ManualPrice,
+    PriceOrigin,
+    PricePoint,
+    Security,
+    Trade,
+    TradeKind,
+)
 
 
 @dataclass(frozen=True)
@@ -20,7 +28,11 @@ class OrderValue:
 
 @dataclass(frozen=True)
 class PositionValue:
-    """A position; cost, market and gain are those of its open shares."""
+    """A position; cost, market and gain are those of its open shares.
+
+    The total gain adds the realized gain and the dividends and is divided by the cost of all
+    purchases, so gain and base still match after a sale.
+    """
 
     security: Security
     quantity: int
@@ -34,6 +46,11 @@ class PositionValue:
     realized: Decimal
     sales: list[RealizedSale]
     closed: bool
+    dividends: Decimal
+    total_cost: Decimal
+    total_gain: Decimal
+    total_pct: Decimal
+    dividend_list: list[Dividend]
 
 
 def order_cost(p: Trade) -> Decimal:
@@ -65,12 +82,19 @@ def value_order(lot: OpenLot, price: Decimal) -> OrderValue:
     return OrderValue(lot.purchase, lot.sold, lot.open_cost, market, gain, gain_pct)
 
 
+def _newest_dividends_first(dividends: Sequence[Dividend]) -> list[Dividend]:
+    return sorted(dividends, key=lambda d: (d.date, d.id or 0), reverse=True)
+
+
 def value_position(
-    s: Security, trades: Sequence[Trade], manual: Sequence[ManualPrice]
+    s: Security,
+    trades: Sequence[Trade],
+    manual: Sequence[ManualPrice],
+    dividends: Sequence[Dividend] = (),
 ) -> PositionValue:
     """Value the open shares of a security at its current price and sum its realized gains.
 
-    Nothing is rounded here (ADR-0005), and the gain in percent is weighted by cost.
+    Nothing is rounded here (ADR-0005), and the gains in percent are weighted by cost.
     """
     point = current_price(manual, trades)
     if point is None or not trades:
@@ -83,25 +107,29 @@ def value_position(
     realized = sum((sale.gain for sale in sales), Decimal(0))
     quantity = sum(lot.open for lot in allocation.lots)
     cost = sum((o.cost for o in orders), Decimal(0))
-    if not quantity:
-        return PositionValue(
-            s, 0, None, cost, None, Decimal(0), None, point, orders, realized, sales, closed=True
-        )
-    market = quantity * point.price
-    gain = market - cost
+    market = quantity * point.price if quantity else None
+    gain = market - cost if market is not None else Decimal(0)
+    dividend_sum = sum((d.amount for d in dividends), Decimal(0))
+    total_cost = sum((order_cost(t) for t in trades if t.kind is TradeKind.BUY), Decimal(0))
+    total_gain = gain + realized + dividend_sum
     return PositionValue(
         s,
         quantity,
-        cost / quantity,
+        cost / quantity if quantity else None,
         cost,
         market,
         gain,
-        gain / cost,
+        gain / cost if quantity else None,
         point,
         orders,
         realized,
         sales,
-        closed=False,
+        closed=not quantity,
+        dividends=dividend_sum,
+        total_cost=total_cost,
+        total_gain=total_gain,
+        total_pct=total_gain / total_cost,
+        dividend_list=_newest_dividends_first(dividends),
     )
 
 
