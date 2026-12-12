@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from orderbuch.domain.model import Purchase, PurchaseForm, Security, SecurityType
+from orderbuch.domain.model import PurchaseForm, Security, SecurityType, Trade, TradeKind
 
 _ISIN_FORMAT = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 # A letter in place of the check digit is reported as a wrong check digit, as in the wireframe.
@@ -156,10 +156,11 @@ def _known_security_id(text: str, out: _Collector) -> int:
 
 def _purchase(
     form: PurchaseForm, purchase_id: int | None, security_id: int, today: date, out: _Collector
-) -> Purchase:
-    return Purchase(
+) -> Trade:
+    return Trade(
         id=purchase_id,
         security_id=security_id,
+        kind=TradeKind.BUY,
         date=_date(form.date, today, out),
         quantity=_quantity(form.quantity, out),
         price=_price(form.price, out),
@@ -171,7 +172,7 @@ def _purchase(
 
 def validate_purchase(
     form: PurchaseForm, today: date
-) -> tuple[Purchase | None, Security | None, list[FieldError]]:
+) -> tuple[Trade | None, Security | None, list[FieldError]]:
     """Check a purchase; an empty security id asks for a new security from the form's fields."""
     out = _Collector()
     security: Security | None = None
@@ -192,7 +193,7 @@ def validate_purchase(
 
 def validate_purchase_edit(
     form: PurchaseForm, purchase_id: int, today: date
-) -> Purchase | list[FieldError]:
+) -> Trade | list[FieldError]:
     """Check a corrected purchase; it must name a known security, as no new one is made here."""
     out = _Collector()
     security_id = _known_security_id(form.security_id, out)

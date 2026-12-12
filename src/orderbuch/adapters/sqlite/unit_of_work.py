@@ -5,8 +5,8 @@ from typing import Self
 
 from orderbuch.adapters.sqlite.repositories import (
     SqlitePriceRepository,
-    SqlitePurchaseRepository,
     SqliteSecurityRepository,
+    SqliteTradeRepository,
 )
 
 # One connection serves all requests; a transaction must not interleave with another thread's.
@@ -17,7 +17,7 @@ class SqliteUnitOfWork:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
         self.securities = SqliteSecurityRepository(conn)
-        self.purchases = SqlitePurchaseRepository(conn)
+        self.trades = SqliteTradeRepository(conn)
         self.prices = SqlitePriceRepository(conn)
 
     def __enter__(self) -> Self:

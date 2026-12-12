@@ -142,7 +142,7 @@ def test_invalid_correction_without_htmx_returns_whole_page(client: TestClient) 
 
 def test_order_moved_to_another_security_changes_both_positions(client: TestClient) -> None:
     _with_price_130(client)
-    aktie = ORDER_1_FIELDS | {"name": "Beispiel-Aktie", "type": "AKTIE", "isin": "DE0007164600"}
+    aktie = ORDER_1_FIELDS | {"name": "Beispiel-Aktie", "type": "STOCK", "isin": "DE0007164600"}
     assert client.post("/purchases", data=aktie | {"price": "45,00"}).status_code == 303
 
     location = _edit(client, 2, {"security_id": "2", "quantity": "5"})

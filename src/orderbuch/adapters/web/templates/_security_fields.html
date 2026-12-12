@@ -5,7 +5,7 @@
   <label for="type">Typ *</label>
   <select id="type" name="type"{% if "type" in errors %} class="err"{% endif %}>
     <option value="ETF"{% if form.type == "ETF" %} selected{% endif %}>ETF</option>
-    <option value="AKTIE"{% if form.type == "AKTIE" %} selected{% endif %}>Aktie</option>
+    <option value="STOCK"{% if form.type == "STOCK" %} selected{% endif %}>Aktie</option>
   </select>
 </div>
 {% if "type" in errors %}<p class="msg">{{ errors["type"] }}</p>{% endif %}

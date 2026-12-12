@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import date
 from pathlib import Path
 
@@ -24,6 +25,23 @@ def test_data_file_that_cannot_be_opened_exits_with_2(
 
     assert exit_info.value.code == 2
     assert str(tmp_path) in capsys.readouterr().err
+
+
+def test_data_file_of_an_older_format_exits_with_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "alt.db"
+    conn = sqlite3.connect(path)
+    conn.execute("PRAGMA user_version = 1")
+    conn.close()
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--data", str(path)])
+
+    assert exit_info.value.code == 2
+    assert f"Datendatei {path} hat ein älteres Format; bitte neu anlegen." in (
+        capsys.readouterr().err
+    )
 
 
 def _record_runs(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:

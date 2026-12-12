@@ -6,11 +6,16 @@ from enum import StrEnum
 
 class SecurityType(StrEnum):
     ETF = "ETF"
-    AKTIE = "AKTIE"
+    STOCK = "STOCK"
+
+
+class TradeKind(StrEnum):
+    BUY = "BUY"
+    SELL = "SELL"
 
 
 class PriceOrigin(StrEnum):
-    MANUELL = "MANUELL"
+    MANUAL = "MANUAL"
     ORDER = "ORDER"
 
 
@@ -23,9 +28,10 @@ class Security:
 
 
 @dataclass(frozen=True)
-class Purchase:
+class Trade:
     id: int | None
     security_id: int
+    kind: TradeKind
     date: date
     quantity: int
     price: Decimal

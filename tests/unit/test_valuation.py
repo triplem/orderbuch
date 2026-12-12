@@ -7,9 +7,10 @@ from orderbuch.domain.model import (
     ManualPrice,
     PriceOrigin,
     PricePoint,
-    Purchase,
     Security,
     SecurityType,
+    Trade,
+    TradeKind,
 )
 from orderbuch.domain.valuation import (
     PositionValue,
@@ -21,8 +22,12 @@ from orderbuch.domain.valuation import (
 )
 
 WELT_ETF = Security(1, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
-ORDER_1 = Purchase(1, 1, date(2025, 2, 1), 10, Decimal("100.00"), Decimal("1.00"), None, None)
-ORDER_2 = Purchase(2, 1, date(2025, 8, 1), 5, Decimal("120.00"), Decimal("1.00"), None, None)
+ORDER_1 = Trade(
+    1, 1, TradeKind.BUY, date(2025, 2, 1), 10, Decimal("100.00"), Decimal("1.00"), None, None
+)
+ORDER_2 = Trade(
+    2, 1, TradeKind.BUY, date(2025, 8, 1), 5, Decimal("120.00"), Decimal("1.00"), None, None
+)
 PRICE = Decimal("130.00")
 # The price of AC-6 and AC-7.
 AT_130 = ManualPrice(1, date(2026, 12, 5), PRICE)
@@ -33,7 +38,17 @@ def test_cost_of_an_order_is_quantity_times_price_plus_costs() -> None:
 
 
 def test_cost_keeps_full_precision() -> None:
-    order = Purchase(None, 1, date(2025, 2, 1), 3, Decimal("33.3333"), Decimal("0.995"), None, None)
+    order = Trade(
+        None,
+        1,
+        TradeKind.BUY,
+        date(2025, 2, 1),
+        3,
+        Decimal("33.3333"),
+        Decimal("0.995"),
+        None,
+        None,
+    )
     assert order_cost(order) == Decimal("100.9949")
 
 
@@ -44,7 +59,9 @@ def test_current_price_without_manual_prices_is_the_price_of_the_newest_order() 
 
 
 def test_current_price_on_the_same_day_is_the_order_recorded_last() -> None:
-    later = Purchase(3, 1, date(2025, 8, 1), 1, Decimal("121.50"), Decimal(0), None, None)
+    later = Trade(
+        3, 1, TradeKind.BUY, date(2025, 8, 1), 1, Decimal("121.50"), Decimal(0), None, None
+    )
 
     point = current_price([], [ORDER_1, ORDER_2, later])
 
@@ -60,7 +77,7 @@ def test_current_price_is_the_manual_price_with_the_newest_date() -> None:
     older = ManualPrice(1, date(2026, 11, 1), Decimal("125.00"))
 
     assert current_price([AT_130, older], [ORDER_1, ORDER_2]) == PricePoint(
-        date(2026, 12, 5), PRICE, PriceOrigin.MANUELL
+        date(2026, 12, 5), PRICE, PriceOrigin.MANUAL
     )
 
 
@@ -68,7 +85,7 @@ def test_manual_price_beats_the_order_price_of_the_same_day() -> None:
     same_day = ManualPrice(1, ORDER_2.date, Decimal("118.00"))
 
     assert current_price([same_day], [ORDER_1, ORDER_2]) == PricePoint(
-        ORDER_2.date, Decimal("118.00"), PriceOrigin.MANUELL
+        ORDER_2.date, Decimal("118.00"), PriceOrigin.MANUAL
     )
 
 
@@ -81,7 +98,7 @@ def test_later_order_price_beats_an_older_manual_price() -> None:
 
 
 def test_manual_price_without_orders_is_the_current_price() -> None:
-    assert current_price([AT_130], []) == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUELL)
+    assert current_price([AT_130], []) == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUAL)
 
 
 def test_value_of_order_1_at_130() -> None:
@@ -120,7 +137,7 @@ def test_value_of_the_position_at_130() -> None:
     assert position.market == Decimal("1950.00")
     assert position.gain == Decimal("348.00")
     assert position.gain_pct == Decimal("348.00") / Decimal("1602.00")
-    assert position.price == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUELL)
+    assert position.price == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUAL)
 
 
 def test_position_gain_pct_is_weighted_by_cost_not_the_mean_of_the_orders() -> None:
@@ -151,14 +168,16 @@ def test_position_without_orders_cannot_be_valued() -> None:
 
 
 # The second position of the wireframe: 20 x 45,00 + 100,00 costs, valued at its order price.
-BEISPIEL_AKTIE = Security(2, "DE0007164600", "Beispiel-Aktie", SecurityType.AKTIE)
-AKTIE_ORDER = Purchase(3, 2, date(2025, 3, 1), 20, Decimal("45.00"), Decimal("100.00"), None, None)
+EXAMPLE_STOCK = Security(2, "DE0007164600", "Beispiel-Aktie", SecurityType.STOCK)
+STOCK_ORDER = Trade(
+    3, 2, TradeKind.BUY, date(2025, 3, 1), 20, Decimal("45.00"), Decimal("100.00"), None, None
+)
 
 
 def _two_positions() -> list[PositionValue]:
     return [
         value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130]),
-        value_position(BEISPIEL_AKTIE, [AKTIE_ORDER], []),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER], []),
     ]
 
 
@@ -189,8 +208,8 @@ def test_depot_sorts_its_positions_by_name() -> None:
 
 
 def test_depot_sorts_names_regardless_of_case() -> None:
-    lower = Security(3, "US0378331005", "apfel AG", SecurityType.AKTIE)
-    positions = [*_two_positions(), value_position(lower, [AKTIE_ORDER], [])]
+    lower = Security(3, "US0378331005", "apfel AG", SecurityType.STOCK)
+    positions = [*_two_positions(), value_position(lower, [STOCK_ORDER], [])]
 
     depot = value_depot(positions)
 

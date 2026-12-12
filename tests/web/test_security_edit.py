@@ -4,12 +4,12 @@ from test_position import _page_with_both_orders, _rows, _text
 
 HX = {"HX-Request": "true"}
 
-CORRECTED = {"name": "Welt-ETF Acc", "type": "AKTIE", "isin": "de0005140008"}
+CORRECTED = {"name": "Welt-ETF Acc", "type": "STOCK", "isin": "de0005140008"}
 
 # The second security of wireframe 3b, whose ISIN the first one must not take.
-AKTIE_FIELDS = ORDER_1_FIELDS | {
+STOCK_FIELDS = ORDER_1_FIELDS | {
     "name": "Beispiel-Aktie",
-    "type": "AKTIE",
+    "type": "STOCK",
     "isin": "US0378331005",
     "price": "45,00",
 }
@@ -25,7 +25,7 @@ MESSAGES = [
 
 def _with_second_security(client: TestClient) -> None:
     _page_with_both_orders(client)
-    assert client.post("/purchases", data=AKTIE_FIELDS).status_code == 303
+    assert client.post("/purchases", data=STOCK_FIELDS).status_code == 303
 
 
 def _edit(client: TestClient, fields: dict[str, str], *, htmx: bool = False) -> str:
@@ -52,7 +52,7 @@ def test_edit_page_shows_the_filled_form(client: TestClient) -> None:
     assert 'hx-post="/securities/1/edit"' in page
     assert 'name="name" type="text" value="Welt-ETF"' in page
     assert '<option value="ETF" selected>ETF</option>' in page
-    assert '<option value="AKTIE">Aktie</option>' in page
+    assert '<option value="STOCK">Aktie</option>' in page
     assert 'name="isin" type="text" value="IE00B4L5Y983"' in page
     assert "Speichern" in page
     assert 'href="/positions/1">Abbrechen</a>' in page

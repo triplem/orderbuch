@@ -8,9 +8,9 @@ from test_prices import AT_130
 MINUS = "\N{MINUS SIGN}"
 
 # The second position of the wireframe, valued at its order price.
-AKTIE_FIELDS = ORDER_1_FIELDS | {
+STOCK_FIELDS = ORDER_1_FIELDS | {
     "name": "Beispiel-Aktie",
-    "type": "AKTIE",
+    "type": "STOCK",
     "isin": "DE0007164600",
     "date": "2025-03-01",
     "quantity": "20",
@@ -25,7 +25,7 @@ def _rows(html: str) -> list[str]:
 
 
 def _depot_with_two_positions(client: TestClient) -> str:
-    for fields in (ORDER_1_FIELDS, ORDER_2_FIELDS, AKTIE_FIELDS):
+    for fields in (ORDER_1_FIELDS, ORDER_2_FIELDS, STOCK_FIELDS):
         assert client.post("/purchases", data=fields).status_code == 303
     assert client.post("/positions/1/prices", data=AT_130).status_code == 303
     response = client.get("/")

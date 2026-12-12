@@ -4,7 +4,7 @@ from decimal import Decimal
 from conftest import FormFactory
 
 from orderbuch.application.orderbook import DeleteResult, Orderbook
-from orderbuch.domain.model import Purchase, Security, SecurityType
+from orderbuch.domain.model import Security, SecurityType, Trade, TradeKind
 from orderbuch.domain.validation import FieldError
 
 
@@ -110,7 +110,7 @@ def test_depot_values_every_security_with_its_prices(
     etf_id = orderbook.record_purchase(purchase_form())
     aktie = purchase_form(
         name="Beispiel-Aktie",
-        type="AKTIE",
+        type="STOCK",
         isin="DE0007164600",
         quantity="20",
         price="45,00",
@@ -141,8 +141,16 @@ def _both_orders(orderbook: Orderbook, purchase_form: FormFactory) -> int:
 def test_purchase_reads_a_stored_order(orderbook: Orderbook, purchase_form: FormFactory) -> None:
     security_id = _both_orders(orderbook, purchase_form)
 
-    assert orderbook.purchase(2) == Purchase(
-        2, security_id, date(2025, 8, 1), 5, Decimal("120.00"), Decimal("1.00"), "Xetra", None
+    assert orderbook.purchase(2) == Trade(
+        2,
+        security_id,
+        TradeKind.BUY,
+        date(2025, 8, 1),
+        5,
+        Decimal("120.00"),
+        Decimal("1.00"),
+        "Xetra",
+        None,
     )
     assert orderbook.purchase(99) is None
 
@@ -171,7 +179,7 @@ def test_correct_purchase_with_another_security_moves_the_order(
 ) -> None:
     first_id = _both_orders(orderbook, purchase_form)
     second_id = orderbook.record_purchase(
-        purchase_form(name="Beispiel-Aktie", type="AKTIE", isin="DE0007164600", price="45,00")
+        purchase_form(name="Beispiel-Aktie", type="STOCK", isin="DE0007164600", price="45,00")
     )
     assert isinstance(second_id, int)
     moved = purchase_form(security_id=str(second_id), date="2025-08-01", quantity="5", price="120")
@@ -225,7 +233,7 @@ def _two_securities(orderbook: Orderbook, purchase_form: FormFactory) -> tuple[i
     """Welt-ETF with orders 1 and 2, and Beispiel-Aktie with one order."""
     first_id = _both_orders(orderbook, purchase_form)
     second_id = orderbook.record_purchase(
-        purchase_form(name="Beispiel-Aktie", type="AKTIE", isin="US0378331005", price="45,00")
+        purchase_form(name="Beispiel-Aktie", type="STOCK", isin="US0378331005", price="45,00")
     )
     assert isinstance(second_id, int)
     return first_id, second_id
@@ -245,9 +253,9 @@ def test_correct_security_stores_name_type_and_isin(
 ) -> None:
     security_id = _both_orders(orderbook, purchase_form)
 
-    assert orderbook.correct_security(security_id, "Bank", "AKTIE", "de0005140008") == []
+    assert orderbook.correct_security(security_id, "Bank", "STOCK", "de0005140008") == []
 
-    corrected = Security(security_id, "DE0005140008", "Bank", SecurityType.AKTIE)
+    corrected = Security(security_id, "DE0005140008", "Bank", SecurityType.STOCK)
     assert orderbook.security(security_id) == corrected
     position = orderbook.position(security_id)
     assert position is not None
@@ -305,7 +313,7 @@ def test_invalid_security_correction_saves_nothing(
 
 
 def test_correct_unknown_security_is_none(orderbook: Orderbook) -> None:
-    assert orderbook.correct_security(99, "Bank", "AKTIE", "DE0005140008") is None
+    assert orderbook.correct_security(99, "Bank", "STOCK", "DE0005140008") is None
     assert orderbook.correct_security(99, "", "", "") is None
 
 
@@ -344,7 +352,7 @@ def test_security_without_purchases_is_left_out_but_kept(
 ) -> None:
     etf_id = orderbook.record_purchase(purchase_form())
     aktie_id = orderbook.record_purchase(
-        purchase_form(name="Beispiel-Aktie", type="AKTIE", isin="DE0007164600", price="45,00")
+        purchase_form(name="Beispiel-Aktie", type="STOCK", isin="DE0007164600", price="45,00")
     )
     assert isinstance(etf_id, int)
     assert isinstance(aktie_id, int)

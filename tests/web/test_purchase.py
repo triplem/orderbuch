@@ -45,7 +45,7 @@ def test_new_security_fragment_has_name_type_isin(client: TestClient) -> None:
     for field in ("name", "type", "isin"):
         assert f'name="{field}"' in fragment
     assert 'value="ETF"' in fragment
-    assert 'value="AKTIE"' in fragment
+    assert 'value="STOCK"' in fragment
 
 
 def test_new_security_fragment_is_empty_for_a_known_security(client: TestClient) -> None:

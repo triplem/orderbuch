@@ -2,12 +2,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from orderbuch.domain.model import ManualPrice, PriceOrigin, PricePoint, Purchase, Security
+from orderbuch.domain.model import ManualPrice, PriceOrigin, PricePoint, Security, Trade
 
 
 @dataclass(frozen=True)
 class OrderValue:
-    purchase: Purchase
+    purchase: Trade
     cost: Decimal
     market: Decimal
     gain: Decimal
@@ -27,30 +27,28 @@ class PositionValue:
     orders: list[OrderValue]
 
 
-def order_cost(p: Purchase) -> Decimal:
+def order_cost(p: Trade) -> Decimal:
     return p.quantity * p.price + p.costs
 
 
-def _newest_first(purchases: Sequence[Purchase]) -> list[Purchase]:
+def _newest_first(trades: Sequence[Trade]) -> list[Trade]:
     # Reversing before the stable sort puts the order recorded last first among
-    # orders of the same day, assuming purchases come in the order they were recorded.
-    return sorted(reversed(purchases), key=lambda p: p.date, reverse=True)
+    # orders of the same day, assuming trades come in the order they were recorded.
+    return sorted(reversed(trades), key=lambda p: p.date, reverse=True)
 
 
-def current_price(
-    manual: Sequence[ManualPrice], purchases: Sequence[Purchase]
-) -> PricePoint | None:
+def current_price(manual: Sequence[ManualPrice], trades: Sequence[Trade]) -> PricePoint | None:
     """The newest of the manual prices and the order price; a manual price wins its day."""
-    candidates = [PricePoint(m.date, m.price, PriceOrigin.MANUELL) for m in manual]
-    if purchases:
-        newest = _newest_first(purchases)[0]
+    candidates = [PricePoint(m.date, m.price, PriceOrigin.MANUAL) for m in manual]
+    if trades:
+        newest = _newest_first(trades)[0]
         candidates.append(PricePoint(newest.date, newest.price, PriceOrigin.ORDER))
     if not candidates:
         return None
-    return max(candidates, key=lambda c: (c.date, c.origin is PriceOrigin.MANUELL))
+    return max(candidates, key=lambda c: (c.date, c.origin is PriceOrigin.MANUAL))
 
 
-def value_order(p: Purchase, price: Decimal) -> OrderValue:
+def value_order(p: Trade, price: Decimal) -> OrderValue:
     cost = order_cost(p)
     market = p.quantity * price
     gain = market - cost
@@ -58,16 +56,16 @@ def value_order(p: Purchase, price: Decimal) -> OrderValue:
 
 
 def value_position(
-    s: Security, purchases: Sequence[Purchase], manual: Sequence[ManualPrice]
+    s: Security, trades: Sequence[Trade], manual: Sequence[ManualPrice]
 ) -> PositionValue:
     """Value all orders of a security at its current price.
 
     Nothing is rounded here (ADR-0005), and the gain in percent is weighted by cost.
     """
-    point = current_price(manual, purchases)
-    if point is None or not purchases:
+    point = current_price(manual, trades)
+    if point is None or not trades:
         raise ValueError("Eine Position ohne Kauf hat keinen Wert.")
-    orders = [value_order(p, point.price) for p in _newest_first(purchases)]
+    orders = [value_order(p, point.price) for p in _newest_first(trades)]
     quantity = sum(o.purchase.quantity for o in orders)
     cost = sum((o.cost for o in orders), Decimal(0))
     market = quantity * point.price
