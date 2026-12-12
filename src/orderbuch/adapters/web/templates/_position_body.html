@@ -16,7 +16,9 @@
   <tr><th>Datum</th><th>Stück</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Handelsplatz</th><th>Notiz</th><th></th></tr>
   {% for order in position.orders %}
   {% set p = order.purchase %}
-  <tr><td>{{ p.date|german_date }}</td><td>{{ p.quantity }}</td><td>{{ p.price|eur }}</td><td>{{ p.costs|eur }}</td><td>{{ order.cost|eur }}</td><td>{{ order.market|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain_pct|pct }}</td><td>{{ p.venue or "" }}</td><td>{{ p.note or "" }}</td><td><a href="/orders/{{ p.id }}/edit">Bearbeiten</a></td></tr>
+  <tr><td>{{ p.date|german_date }}</td><td>{{ p.quantity }}</td><td>{{ p.price|eur }}</td><td>{{ p.costs|eur }}</td><td>{{ order.cost|eur }}</td><td>{{ order.market|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain_pct|pct }}</td><td>{{ p.venue or "" }}</td><td>{{ p.note or "" }}</td><td><a href="/orders/{{ p.id }}/edit">Bearbeiten</a>
+    {% set delete_url = "/orders/%d/delete"|format(p.id) %}
+    <form class="inline" method="post" action="{{ delete_url }}" hx-post="{{ delete_url }}" hx-confirm="Order vom {{ p.date|german_date }} über {{ p.quantity }} Stück {{ security.name }} löschen?"><button type="submit" class="danger">Löschen</button></form></td></tr>
   {% endfor %}
 </table>
 <p class="note">Neueste Order oben.</p>

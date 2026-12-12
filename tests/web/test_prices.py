@@ -43,8 +43,8 @@ def test_fragment_values_orders_and_position_at_the_manual_price(client: TestCli
     assert "Marktwert 1.950,00 €" in text
     assert "Gewinn 348,00 € · 21,72 %" in text
     assert _rows(fragment)[1:] == [
-        "01.08.2025 5 120,00 1,00 601,00 650,00 49,00 8,15 Xetra Bearbeiten",
-        "01.02.2025 10 100,00 1,00 1.001,00 1.300,00 299,00 29,87 Xetra Bearbeiten",
+        "01.08.2025 5 120,00 1,00 601,00 650,00 49,00 8,15 Xetra Bearbeiten Löschen",
+        "01.02.2025 10 100,00 1,00 1.001,00 1.300,00 299,00 29,87 Xetra Bearbeiten Löschen",
     ]
 
 
