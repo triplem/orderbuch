@@ -52,6 +52,13 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
+def _redirect(request: Request, location: str) -> Response:
+    """htmx follows HX-Redirect with a full page load; a plain form follows the 303."""
+    if _is_htmx(request):
+        return Response(headers={"HX-Redirect": location})
+    return RedirectResponse(location, status_code=303)
+
+
 def _purchase_response(
     request: Request, form: PurchaseForm, errors: list[FieldError] | None = None
 ) -> HTMLResponse:
@@ -92,10 +99,7 @@ def purchase_post(request: Request, fields: Annotated[PurchaseFields, Form()]) -
     result = _orderbook(request).record_purchase(form)
     if isinstance(result, list):
         return _purchase_response(request, form, result)
-    location = f"/positions/{result}"
-    if _is_htmx(request):
-        return Response(headers={"HX-Redirect": location})
-    return RedirectResponse(location, status_code=303)
+    return _redirect(request, f"/positions/{result}")
 
 
 def _form_amount(value: Decimal) -> str:
@@ -156,10 +160,7 @@ def order_edit_post(
     if isinstance(result, list):
         # The heading and the link back name the order as stored, not as typed.
         return _order_response(request, _stored_purchase(request, purchase_id), form, result)
-    location = f"/positions/{result}"
-    if _is_htmx(request):
-        return Response(headers={"HX-Redirect": location})
-    return RedirectResponse(location, status_code=303)
+    return _redirect(request, f"/positions/{result}")
 
 
 class SecurityFields(BaseModel):
@@ -209,10 +210,7 @@ def security_edit_post(
         raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
     if errors:
         return _security_response(request, _stored_security(request, security_id), fields, errors)
-    location = f"/positions/{security_id}"
-    if _is_htmx(request):
-        return Response(headers={"HX-Redirect": location})
-    return RedirectResponse(location, status_code=303)
+    return _redirect(request, f"/positions/{security_id}")
 
 
 class PriceFields(BaseModel):
