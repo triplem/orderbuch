@@ -33,6 +33,11 @@ fails the build:
 
 Unter `tests/` sind `assert` (S101) und Magic Numbers (PLR2004) erlaubt.
 
+**Sprache der Namen:** Bezeichner im Code, Pfade der HTTP-Routen,
+Dateinamen (auch von Templates und Tests), ids im HTML und Spaltennamen
+sind englisch; Texte, die Nutzer lesen (Beschriftungen, Meldungen), sind
+deutsch.
+
 ## Consequences
 
 - Die Einstellungen stehen in `pyproject.toml`; eine Lockerung ist eine
@@ -48,3 +53,8 @@ Unter `tests/` sind `assert` (S101) und Magic Numbers (PLR2004) erlaubt.
   Duplikate ab 6 Zeilen): mehr Reibung ohne erkennbaren Gewinn für ein
   kleines Projekt.
 - **black, isort, flake8:** ruff deckt sie in einem Werkzeug ab.
+
+## History
+
+- 2026-12-10, ext-0003: Regel „Sprache der Namen“ ergänzt; Routen und
+  Templates aus ext-0002 werden in ext-0003 umbenannt.
