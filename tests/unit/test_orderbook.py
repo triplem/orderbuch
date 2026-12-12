@@ -451,3 +451,121 @@ def test_record_sale_of_unknown_security_is_none(
 ) -> None:
     assert orderbook.record_sale(99, sale_form()) is None
     assert orderbook.record_sale(99, sale_form(price="0")) is None
+
+
+UNCOVERS_THE_SALE = [
+    FieldError(
+        "quantity", "Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt."
+    )
+]
+
+
+def _orders_and_sale(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> int:
+    """Record orders 1 and 2 and the sale of 12 shares of the intent (AC-5)."""
+    security_id = _both_orders(orderbook, purchase_form)
+    assert orderbook.record_sale(security_id, sale_form()) == []
+    return security_id
+
+
+def _assert_unchanged(orderbook: Orderbook, security_id: int, order_2: Trade | None) -> None:
+    assert orderbook.purchase(2) == order_2
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.quantity == 3
+    assert [s.sale.quantity for s in position.sales] == [12]
+
+
+def test_delete_purchase_that_uncovers_the_sale_deletes_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+    before = orderbook.purchase(2)
+
+    assert orderbook.delete_purchase(2) == UNCOVERS_THE_SALE
+    _assert_unchanged(orderbook, security_id, before)
+
+
+def test_correct_purchase_that_uncovers_the_sale_changes_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+    before = orderbook.purchase(2)
+    corrected = purchase_form(
+        security_id=str(security_id), date="2025-08-01", quantity="1", price="120,00"
+    )
+
+    assert orderbook.correct_purchase(2, corrected) == UNCOVERS_THE_SALE
+    _assert_unchanged(orderbook, security_id, before)
+
+
+def test_moving_a_purchase_that_uncovers_the_sale_changes_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+    other_id = orderbook.record_purchase(
+        purchase_form(name="Beispiel-Aktie", type="STOCK", isin="DE0007164600", price="45,00")
+    )
+    assert isinstance(other_id, int)
+    before = orderbook.purchase(2)
+    moved = purchase_form(
+        security_id=str(other_id), date="2025-08-01", quantity="5", price="120,00"
+    )
+
+    assert orderbook.correct_purchase(2, moved) == UNCOVERS_THE_SALE
+    _assert_unchanged(orderbook, security_id, before)
+    other = orderbook.position(other_id)
+    assert other is not None
+    assert [o.purchase.id for o in other.orders] == [4]
+
+
+def test_correcting_the_date_past_the_sale_changes_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+    before = orderbook.purchase(1)
+
+    later = purchase_form(security_id=str(security_id), date="2025-11-01")
+
+    assert orderbook.correct_purchase(1, later) == UNCOVERS_THE_SALE
+    assert orderbook.purchase(1) == before
+
+
+def test_correction_that_keeps_the_sale_covered_is_stored(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+    corrected = purchase_form(
+        security_id=str(security_id), date="2025-08-01", quantity="2", price="120,00"
+    )
+
+    assert orderbook.correct_purchase(2, corrected) == security_id
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.quantity == 0
+    assert [o.sold for o in position.orders] == [2, 10]
+
+
+def test_delete_that_keeps_the_sales_covered_deletes(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_orders(orderbook, purchase_form)
+    assert orderbook.record_sale(security_id, sale_form(quantity="10")) == []
+
+    assert orderbook.delete_purchase(2) == DeleteResult(security_id, remaining=2)
+    position = orderbook.position(security_id)
+    assert position is not None
+    assert position.quantity == 0
+    assert position.realized == Decimal("397.00")
+
+
+def test_a_sale_can_be_neither_corrected_nor_deleted(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+
+    assert orderbook.purchase(3) is None
+    assert orderbook.correct_purchase(3, purchase_form(security_id=str(security_id))) is None
+    assert orderbook.delete_purchase(3) is None
+    _assert_unchanged(orderbook, security_id, orderbook.purchase(2))

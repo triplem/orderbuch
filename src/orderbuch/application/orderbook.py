@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
-from orderbuch.domain.model import ManualPrice, PurchaseForm, SaleForm, Security, Trade
+from orderbuch.domain.model import ManualPrice, PurchaseForm, SaleForm, Security, Trade, TradeKind
 from orderbuch.domain.ports import Clock, UnitOfWork
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
@@ -23,6 +23,29 @@ from orderbuch.domain.valuation import DepotValue, PositionValue, value_depot, v
 class DeleteResult:
     security_id: int
     remaining: int  # orders the security still has after the deletion
+
+
+def _purchase(uow: UnitOfWork, purchase_id: int) -> Trade | None:
+    # Sales are neither corrected nor deleted (ext-0004, out of scope), so they are no purchase.
+    trade = uow.trades.get(purchase_id)
+    return trade if trade is not None and trade.kind is TradeKind.BUY else None
+
+
+def _uncovered(
+    uow: UnitOfWork, purchase_id: int, change: Trade | None, security_ids: list[int]
+) -> list[FieldError]:
+    """Play the trades of each security with the purchase changed, or removed if change is None.
+
+    Moving a purchase changes two securities, so both are checked before anything is written.
+    """
+    for security_id in security_ids:
+        trades = [t for t in uow.trades.for_security(security_id) if t.id != purchase_id]
+        if change is not None and change.security_id == security_id:
+            trades.append(change)
+        allocation = allocate_fifo(trades)
+        if isinstance(allocation, Uncovered):
+            return [uncovered_error(allocation, None)]
+    return []
 
 
 class Orderbook:
@@ -64,32 +87,39 @@ class Orderbook:
 
     def purchase(self, purchase_id: int) -> Trade | None:
         with self._uow_factory() as uow:
-            return uow.trades.get(purchase_id)
+            return _purchase(uow, purchase_id)
 
     def correct_purchase(
         self, purchase_id: int, form: PurchaseForm
     ) -> int | list[FieldError] | None:
         """Store a corrected purchase and return the id of the security it now belongs to.
 
-        None means the purchase is unknown; a list says why the correction was rejected.
+        None means the purchase is unknown; a list says why the correction was rejected, also
+        when it would leave a sale uncovered.
         """
         result = validate_purchase_edit(form, purchase_id, self._clock.today())
         if isinstance(result, list):
             return result
         with self._uow_factory() as uow:
-            if uow.trades.get(purchase_id) is None:
+            stored = _purchase(uow, purchase_id)
+            if stored is None:
                 return None
             if uow.securities.get(result.security_id) is None:
                 return [FieldError("security_id", UNKNOWN_SECURITY)]
+            security_ids = list(dict.fromkeys((stored.security_id, result.security_id)))
+            if errors := _uncovered(uow, purchase_id, result, security_ids):
+                return errors
             uow.trades.update(result)
         return result.security_id
 
-    def delete_purchase(self, purchase_id: int) -> DeleteResult | None:
-        """Delete a purchase; None means it is unknown."""
+    def delete_purchase(self, purchase_id: int) -> DeleteResult | list[FieldError] | None:
+        """Delete a purchase; None means it is unknown, a list names the sale it would uncover."""
         with self._uow_factory() as uow:
-            purchase = uow.trades.get(purchase_id)
+            purchase = _purchase(uow, purchase_id)
             if purchase is None:
                 return None
+            if errors := _uncovered(uow, purchase_id, None, [purchase.security_id]):
+                return errors
             uow.trades.delete(purchase_id)
             remaining = len(uow.trades.for_security(purchase.security_id))
         return DeleteResult(purchase.security_id, remaining)

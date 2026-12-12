@@ -1,3 +1,4 @@
+from conftest import SALE_FIELDS
 from fastapi.testclient import TestClient
 from test_depot import STOCK_FIELDS
 from test_position import _page_with_both_orders, _rows, _text
@@ -96,3 +97,50 @@ def test_delete_of_unknown_order_is_404(client: TestClient) -> None:
 
 def test_position_of_unknown_security_is_still_404(client: TestClient) -> None:
     assert client.get("/positions/99").status_code == 404
+
+
+# Wireframe 3: the delete is refused on the position page.
+REFUSED = (
+    "Die Order vom 01.08.2025 wurde nicht gelöscht: "
+    "Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt."
+)
+
+
+def _with_the_sale(client: TestClient) -> None:
+    _page_with_both_orders(client)
+    assert client.post("/positions/1/sales", data=SALE_FIELDS).status_code == 303
+
+
+def test_delete_that_uncovers_the_sale_shows_the_message_on_the_position(
+    client: TestClient,
+) -> None:
+    _with_the_sale(client)
+
+    response = client.post("/orders/2/delete")
+
+    assert response.status_code == 200
+    assert "<html" in response.text
+    assert REFUSED in _text(response.text)
+    assert "Stück 3" in _text(response.text)
+    assert "01.08.2025" in _text(client.get("/positions/1").text)
+
+
+def test_refused_delete_with_htmx_swaps_the_position_body(client: TestClient) -> None:
+    page = _page_with_both_orders(client)
+    assert 'hx-target="#position-body"' in page
+    assert client.post("/positions/1/sales", data=SALE_FIELDS).status_code == 303
+
+    response = client.post("/orders/2/delete", headers=HX)
+
+    assert response.status_code == 200
+    assert "HX-Redirect" not in response.headers
+    assert "<html" not in response.text
+    assert '<div id="position-body">' in response.text
+    assert REFUSED in _text(response.text)
+
+
+def test_a_sale_cannot_be_deleted(client: TestClient) -> None:
+    _with_the_sale(client)
+
+    assert client.post("/orders/3/delete").status_code == 404
+    assert "Verkäufe" in client.get("/positions/1").text
