@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0004: Verkauf mit FIFO und realisiertem Gewinn</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; background: #f4f4f4; }
+  h1 { font-size: 1.3rem; }
+  .screen { background: #fff; border: 1px solid #bbb; border-radius: 6px; padding: 1rem 1.25rem; margin: 0 0 2rem; max-width: 960px; }
+  .screen > .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #777; margin-bottom: .5rem; }
+  nav { border-bottom: 1px solid #ddd; padding-bottom: .5rem; margin-bottom: 1rem; }
+  nav span { margin-right: 1.25rem; text-decoration: underline; color: #1a4fa0; }
+  nav b { margin-right: 1.25rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { border-bottom: 1px solid #e3e3e3; padding: .35rem .5rem; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #fafafa; }
+  tr.sum td { font-weight: bold; border-top: 2px solid #999; }
+  tr.closed td { color: #777; }
+  .pos { color: #1b7a2b; } .neg { color: #b3261e; }
+  .btn { display: inline-block; border: 1px solid #1a4fa0; color: #1a4fa0; border-radius: 4px; padding: .3rem .8rem; margin: .5rem .5rem 0 0; }
+  .btn.primary { background: #1a4fa0; color: #fff; }
+  .link { text-decoration: underline; color: #1a4fa0; }
+  form .row { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem; align-items: center; margin: .4rem 0; }
+  .field { border: 1px solid #999; border-radius: 3px; padding: .25rem .4rem; min-height: 1.2rem; background: #fff; }
+  .field.err { border-color: #b3261e; background: #fdf0ef; }
+  .msg { grid-column: 2; color: #b3261e; font-size: .85rem; margin-top: -.25rem; }
+  .note { color: #666; font-size: .85rem; }
+  .tag { font-size: .75rem; border: 1px solid #999; border-radius: 3px; padding: 0 .3rem; color: #555; }
+  .check { display: inline-block; width: .8rem; height: .8rem; border: 1px solid #555; margin-right: .3rem; vertical-align: middle; }
+  .check.on { background: #1a4fa0; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem 1.5rem; margin: .75rem 0 1rem; font-size: .95rem; }
+  .facts div span { display: block; color: #777; font-size: .75rem; }
+</style>
+</head>
+<body>
+<h1>Wireframe ext-0004: Verkauf mit FIFO und realisiertem Gewinn</h1>
+<p class="note">Statische Skizze. Die Zahlen stammen aus den Akzeptanzkriterien; die Beispiel-Aktie (20 Stück, Einstand 1.000,00 €, Kurs 45,00 €) und die Alt-Aktie sind erfunden.</p>
+
+<!-- 1 Position nach dem Verkauf -->
+<div class="screen">
+  <div class="label">1 · Position nach dem Teilverkauf, AC-1 und AC-2</div>
+  <nav><span>Depot</span><span>Kauf erfassen</span></nav>
+  <h2 style="font-size:1.1rem;margin:.25rem 0">Welt-ETF <span class="tag">ETF</span> <span class="note">IE00B4L5Y983</span></h2>
+  <div class="facts">
+    <div><span>Stück</span>3</div>
+    <div><span>Ø-Einstandskurs</span>120,20 €</div>
+    <div><span>Aktueller Kurs</span>130,00 € · 05.12.2026 · <span class="tag">manuell</span></div>
+    <div><span>Einstand</span>360,60 €</div>
+    <div><span>Marktwert</span>390,00 €</div>
+    <div><span>Unrealisierter Gewinn</span><span class="pos">29,40 € · 8,15 %</span></div>
+    <div><span>Realisierter Gewinn</span><span class="pos">436,60 €</span></div>
+  </div>
+  <span class="btn primary">Verkauf erfassen</span>
+
+  <h3 style="font-size:1rem">Kauforders</h3>
+  <table>
+    <tr><th>Datum</th><th>Stück</th><th>davon verkauft</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand offen (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th></tr>
+    <tr><td>01.08.2025</td><td>5</td><td>2</td><td>120,00</td><td>1,00</td><td>360,60</td><td>390,00</td><td class="pos">29,40</td><td class="pos">8,15</td></tr>
+    <tr><td>01.02.2025</td><td>10</td><td>10</td><td>100,00</td><td>1,00</td><td>0,00</td><td>0,00</td><td>0,00</td><td>–</td></tr>
+  </table>
+  <p class="note">Einstand, Marktwert und Gewinn einer Kauforder rechnen mit ihren offenen Stück. Bearbeiten und Löschen je Zeile wie in ext-0003, hier weggelassen.</p>
+
+  <h3 style="font-size:1rem">Verkäufe</h3>
+  <table>
+    <tr><th>Datum</th><th>Stück</th><th>Verkaufskurs (€)</th><th>Kosten (€)</th><th>Erlös (€)</th><th>Einstand FIFO (€)</th><th>Realisiert (€)</th><th>Realisiert (%)</th></tr>
+    <tr><td>01.10.2025</td><td>12</td><td>140,00</td><td>2,00</td><td>1.678,00</td><td>1.241,40</td><td class="pos">436,60</td><td class="pos">35,17</td></tr>
+  </table>
+  <p class="note">Einstand FIFO: Order 1 ganz (1.001,00) und 2 Stück aus Order 2 (240,00 + 0,40 anteilige Kosten).</p>
+</div>
+
+<!-- 2 Verkauf erfassen -->
+<div class="screen">
+  <div class="label">2 · Verkauf erfassen, AC-1</div>
+  <nav><span>Depot</span><span>Kauf erfassen</span></nav>
+  <h2 style="font-size:1.1rem;margin:.25rem 0">Verkauf Welt-ETF <span class="note">15 Stück im Bestand</span></h2>
+  <form>
+    <div class="row"><label>Datum *</label><div class="field">TT.MM.JJJJ</div></div>
+    <div class="row"><label>Stück *</label><div class="field">ganze Zahl</div></div>
+    <div class="row"><label>Verkaufskurs (€) *</label><div class="field">&nbsp;</div></div>
+    <div class="row"><label>Kosten (€)</label><div class="field">0,00</div></div>
+    <div class="row"><label>Handelsplatz</label><div class="field">&nbsp;</div></div>
+    <div class="row"><label>Notiz</label><div class="field">&nbsp;</div></div>
+    <span class="btn primary">Speichern</span><span class="btn">Abbrechen</span>
+  </form>
+</div>
+
+<!-- 2b Verkauf, Fehler -->
+<div class="screen">
+  <div class="label">2b · Verkauf erfassen, Fehlerzustand, AC-3 und AC-4</div>
+  <p class="neg">Der Verkauf wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
+  <form>
+    <div class="row"><label>Datum *</label><div class="field">01.03.2025</div></div>
+    <div class="row"><label>Stück *</label><div class="field err">12</div></div>
+    <div class="msg">Am 01.03.2025 sind nur 10 Stück im Bestand.</div>
+    <div class="row"><label>Verkaufskurs (€) *</label><div class="field err">0</div></div>
+    <div class="msg">Der Verkaufskurs muss größer als 0 sein.</div>
+    <div class="row"><label>Kosten (€)</label><div class="field err">−1,00</div></div>
+    <div class="msg">Die Kosten dürfen nicht negativ sein.</div>
+    <span class="btn primary">Speichern</span><span class="btn">Abbrechen</span>
+  </form>
+  <p class="note">Ließe der Verkauf einen späteren Verkauf ungedeckt, lautet die Meldung etwa: „Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt.“</p>
+</div>
+
+<!-- 3 Änderung eines Kaufs abgelehnt -->
+<div class="screen">
+  <div class="label">3 · Kauf löschen abgelehnt, AC-5</div>
+  <p class="neg">Die Order vom 01.08.2025 wurde nicht gelöscht: Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt.</p>
+  <p class="note">Dieselbe Meldung erscheint im Formular „Order bearbeiten“ aus ext-0003, wenn eine Korrektur oder ein Umhängen einen Verkauf ungedeckt ließe.</p>
+</div>
+
+<!-- 4 Depot -->
+<div class="screen">
+  <div class="label">4 · Depotübersicht mit realisiertem Gewinn, AC-8</div>
+  <nav><b>Depot</b><span>Kauf erfassen</span></nav>
+  <p><span class="check"></span>Geschlossene Positionen einblenden</p>
+  <table>
+    <tr><th>Wertpapier</th><th>Stück</th><th>Aktueller Kurs (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Realisiert (€)</th></tr>
+    <tr><td><span class="link">Beispiel-Aktie</span> <span class="tag">Aktie</span></td><td>20</td><td>45,00</td><td>1.000,00</td><td>900,00</td><td class="neg">−100,00</td><td class="neg">−10,00</td><td>0,00</td></tr>
+    <tr><td><span class="link">Welt-ETF</span> <span class="tag">ETF</span></td><td>3</td><td>130,00</td><td>360,60</td><td>390,00</td><td class="pos">29,40</td><td class="pos">8,15</td><td class="pos">436,60</td></tr>
+    <tr class="sum"><td>Summe</td><td></td><td></td><td>1.360,60</td><td>1.290,00</td><td class="neg">−70,60</td><td class="neg">−5,19</td><td class="pos">486,60</td></tr>
+  </table>
+  <p class="note">Gewinn, Einstand und Marktwert nur der offenen Stück. Die Summe „Realisiert“ zählt alle Positionen, auch die ausgeblendete geschlossene Alt-Aktie (50,00).</p>
+</div>
+
+<!-- 4b Depot mit geschlossenen -->
+<div class="screen">
+  <div class="label">4b · Depotübersicht, geschlossene Positionen eingeblendet, AC-7</div>
+  <nav><b>Depot</b><span>Kauf erfassen</span></nav>
+  <p><span class="check on"></span>Geschlossene Positionen einblenden</p>
+  <table>
+    <tr><th>Wertpapier</th><th>Stück</th><th>Aktueller Kurs (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Realisiert (€)</th></tr>
+    <tr class="closed"><td><span class="link">Alt-Aktie</span> <span class="tag">Aktie</span> <span class="tag">geschlossen</span></td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td class="pos">50,00</td></tr>
+    <tr><td><span class="link">Beispiel-Aktie</span> <span class="tag">Aktie</span></td><td>20</td><td>45,00</td><td>1.000,00</td><td>900,00</td><td class="neg">−100,00</td><td class="neg">−10,00</td><td>0,00</td></tr>
+    <tr><td><span class="link">Welt-ETF</span> <span class="tag">ETF</span></td><td>3</td><td>130,00</td><td>360,60</td><td>390,00</td><td class="pos">29,40</td><td class="pos">8,15</td><td class="pos">436,60</td></tr>
+    <tr class="sum"><td>Summe</td><td></td><td></td><td>1.360,60</td><td>1.290,00</td><td class="neg">−70,60</td><td class="neg">−5,19</td><td class="pos">486,60</td></tr>
+  </table>
+  <p class="note">Der Schalter lädt die Tabelle neu; ohne JavaScript ist er ein Link mit ?closed=1.</p>
+</div>
+
+</body>
+</html>
