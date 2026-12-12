@@ -96,12 +96,45 @@ def kauf_post(request: Request, fields: Annotated[KaufFields, Form()]) -> Respon
     return RedirectResponse(location, status_code=303)
 
 
-@router.get("/positionen/{security_id}")
-def position_page(request: Request, security_id: int) -> HTMLResponse:
+class KursFields(BaseModel):
+    date: str = ""
+    price: str = ""
+
+
+def _position_response(
+    request: Request,
+    security_id: int,
+    kurs: KursFields | None = None,
+    errors: list[FieldError] | None = None,
+) -> HTMLResponse:
+    """The whole page, or only its body when htmx swaps it in place."""
     position = _orderbook(request).position(security_id)
     if position is None:
         raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
-    return _TEMPLATES.TemplateResponse(request, "position.html", {"position": position})
+    template = "_position_body.html" if _is_htmx(request) else "position.html"
+    context = {
+        "position": position,
+        "kurs": kurs or KursFields(),
+        "errors": {e.field: e.message for e in errors or []},
+    }
+    return _TEMPLATES.TemplateResponse(request, template, context)
+
+
+@router.get("/positionen/{security_id}")
+def position_page(request: Request, security_id: int) -> HTMLResponse:
+    return _position_response(request, security_id)
+
+
+@router.post("/positionen/{security_id}/kurs")
+def kurs_post(
+    request: Request, security_id: int, fields: Annotated[KursFields, Form()]
+) -> Response:
+    errors = _orderbook(request).record_price(security_id, fields.date, fields.price)
+    if errors:
+        return _position_response(request, security_id, fields, errors)
+    if _is_htmx(request):
+        return _position_response(request, security_id)
+    return RedirectResponse(f"/positionen/{security_id}", status_code=303)
 
 
 def create_app(orderbook: Orderbook) -> FastAPI:

@@ -170,3 +170,20 @@ def validate_purchase(
     if out.errors:
         return None, None, out.errors
     return purchase, security, []
+
+
+def validate_price(
+    date_text: str, price_text: str, today: date
+) -> tuple[date, Decimal] | list[FieldError]:
+    out = _Collector()
+    day = _date(date_text, today, out)
+    price = parse_decimal(price_text)
+    if not price_text.strip():
+        out.fail("price", "Bitte einen Kurs angeben.")
+    elif price is None:
+        out.fail("price", NOT_AN_AMOUNT)
+    elif price <= 0:
+        out.fail("price", "Der Kurs muss größer als 0 sein.")
+    if out.errors or price is None:
+        return out.errors
+    return day, price

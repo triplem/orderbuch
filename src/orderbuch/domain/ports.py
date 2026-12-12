@@ -2,7 +2,7 @@ from datetime import date
 from types import TracebackType
 from typing import Protocol, Self
 
-from orderbuch.domain.model import Purchase, Security
+from orderbuch.domain.model import ManualPrice, Purchase, Security
 
 
 class SecurityRepository(Protocol):
@@ -17,6 +17,11 @@ class PurchaseRepository(Protocol):
     def for_security(self, id: int) -> list[Purchase]: ...
 
 
+class PriceRepository(Protocol):
+    def upsert_manual(self, mp: ManualPrice) -> None: ...
+    def for_security(self, id: int) -> list[ManualPrice]: ...
+
+
 class UnitOfWork(Protocol):
     """One transaction: leaving without an exception commits, with one rolls back."""
 
@@ -24,6 +29,8 @@ class UnitOfWork(Protocol):
     def securities(self) -> SecurityRepository: ...
     @property
     def purchases(self) -> PurchaseRepository: ...
+    @property
+    def prices(self) -> PriceRepository: ...
 
     def __enter__(self) -> Self: ...
 

@@ -1,9 +1,14 @@
 from collections.abc import Callable
 from dataclasses import replace
 
-from orderbuch.domain.model import PurchaseForm, Security
+from orderbuch.domain.model import ManualPrice, PurchaseForm, Security
 from orderbuch.domain.ports import Clock, UnitOfWork
-from orderbuch.domain.validation import UNKNOWN_SECURITY, FieldError, validate_purchase
+from orderbuch.domain.validation import (
+    UNKNOWN_SECURITY,
+    FieldError,
+    validate_price,
+    validate_purchase,
+)
 from orderbuch.domain.valuation import PositionValue, value_position
 
 
@@ -30,6 +35,18 @@ class Orderbook:
             uow.purchases.add(replace(purchase, security_id=security.id))
             return security.id
 
+    def record_price(self, security_id: int, date_text: str, price_text: str) -> list[FieldError]:
+        """Store a manual price, replacing one of the same day; an empty list means stored."""
+        result = validate_price(date_text, price_text, self._clock.today())
+        if isinstance(result, list):
+            return result
+        day, price = result
+        with self._uow_factory() as uow:
+            if uow.securities.get(security_id) is None:
+                return [FieldError("security_id", UNKNOWN_SECURITY)]
+            uow.prices.upsert_manual(ManualPrice(security_id, day, price))
+        return []
+
     def securities(self) -> list[Security]:
         with self._uow_factory() as uow:
             return uow.securities.all()
@@ -40,4 +57,5 @@ class Orderbook:
             if security is None:
                 return None
             purchases = uow.purchases.for_security(security_id)
-        return value_position(security, purchases)
+            manual = uow.prices.for_security(security_id)
+        return value_position(security, purchases, manual)

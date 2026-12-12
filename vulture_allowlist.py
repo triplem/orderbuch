@@ -4,9 +4,10 @@ from orderbuch.adapters.web.app import (
     index,
     kauf_page,
     kauf_post,
+    kurs_post,
     neues_wertpapier,
     position_page,
 )
 from orderbuch.main import main
 
-ENTRY_POINTS = (main, index, kauf_page, kauf_post, neues_wertpapier, position_page)
+ENTRY_POINTS = (main, index, kauf_page, kauf_post, kurs_post, neues_wertpapier, position_page)

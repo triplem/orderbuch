@@ -10,6 +10,7 @@ from orderbuch.domain.validation import (
     is_valid_isin,
     parse_decimal,
     parse_quantity,
+    validate_price,
     validate_purchase,
 )
 
@@ -164,3 +165,35 @@ def test_every_invalid_field_is_reported_at_once(purchase_form: FormFactory, tod
 def test_field_error_carries_field_and_message() -> None:
     error = FieldError("price", "Der Kaufkurs muss größer als 0 sein.")
     assert (error.field, error.message) == ("price", "Der Kaufkurs muss größer als 0 sein.")
+
+
+def test_valid_price_is_read_with_its_date(today: date) -> None:
+    assert validate_price("2026-12-05", "130,00", today) == (date(2026, 12, 5), Decimal("130.00"))
+
+
+def test_price_of_today_in_german_notation_is_valid(today: date) -> None:
+    assert validate_price("08.12.2026", " 1.234,5 ", today) == (today, Decimal("1234.5"))
+
+
+@pytest.mark.parametrize(
+    ("date_text", "price_text", "field", "message"),
+    [
+        ("2026-12-09", "130,00", "date", "Das Datum darf nicht in der Zukunft liegen."),
+        ("", "130,00", "date", "Bitte ein gültiges Datum angeben."),
+        ("2026-12-05", "0", "price", "Der Kurs muss größer als 0 sein."),
+        ("2026-12-05", "-1,00", "price", "Der Kurs muss größer als 0 sein."),
+        ("2026-12-05", "", "price", "Bitte einen Kurs angeben."),
+        ("2026-12-05", "abc", "price", "Bitte einen Betrag angeben, etwa 100,00."),
+    ],
+)
+def test_invalid_price_is_named_with_its_reason(
+    today: date, date_text: str, price_text: str, field: str, message: str
+) -> None:
+    assert validate_price(date_text, price_text, today) == [FieldError(field, message)]
+
+
+def test_invalid_date_and_price_are_reported_at_once(today: date) -> None:
+    errors = validate_price("01.01.2030", "0", today)
+
+    assert isinstance(errors, list)
+    assert {e.field for e in errors} == {"date", "price"}

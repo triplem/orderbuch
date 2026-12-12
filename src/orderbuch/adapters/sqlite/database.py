@@ -21,6 +21,14 @@ CREATE TABLE IF NOT EXISTS trade (
     venue TEXT,
     note TEXT
 );
+CREATE TABLE IF NOT EXISTS price (
+    id INTEGER PRIMARY KEY,
+    security_id INTEGER NOT NULL REFERENCES security(id),
+    date TEXT NOT NULL,
+    price TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('MANUELL')),
+    UNIQUE (security_id, date, source)
+);
 """
 
 

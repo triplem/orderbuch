@@ -2,7 +2,7 @@ import sqlite3
 from datetime import date
 from decimal import Decimal
 
-from orderbuch.domain.model import Purchase, Security, SecurityType
+from orderbuch.domain.model import ManualPrice, Purchase, Security, SecurityType
 
 
 def _security(row: tuple[int, str, str, str]) -> Security:
@@ -86,3 +86,23 @@ class SqlitePurchaseRepository:
             (id,),
         ).fetchall()
         return [_purchase(row) for row in rows]
+
+
+class SqlitePriceRepository:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def upsert_manual(self, mp: ManualPrice) -> None:
+        self._conn.execute(
+            "INSERT INTO price (security_id, date, price, source) VALUES (?, ?, ?, 'MANUELL')"
+            " ON CONFLICT (security_id, date, source) DO UPDATE SET price = excluded.price",
+            (mp.security_id, mp.date.isoformat(), str(mp.price)),
+        )
+
+    def for_security(self, id: int) -> list[ManualPrice]:
+        rows = self._conn.execute(
+            "SELECT date, price FROM price WHERE security_id = ? AND source = 'MANUELL'"
+            " ORDER BY date",
+            (id,),
+        ).fetchall()
+        return [ManualPrice(id, date.fromisoformat(day), Decimal(price)) for day, price in rows]

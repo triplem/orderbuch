@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from orderbuch.domain.model import PriceOrigin, PricePoint, Purchase, Security
+from orderbuch.domain.model import ManualPrice, PriceOrigin, PricePoint, Purchase, Security
 
 
 @dataclass(frozen=True)
@@ -37,12 +37,17 @@ def _newest_first(purchases: Sequence[Purchase]) -> list[Purchase]:
     return sorted(reversed(purchases), key=lambda p: p.date, reverse=True)
 
 
-def current_price(purchases: Sequence[Purchase]) -> PricePoint | None:
-    """The price of the newest order, as long as no manual price exists (AC-5)."""
-    if not purchases:
+def current_price(
+    manual: Sequence[ManualPrice], purchases: Sequence[Purchase]
+) -> PricePoint | None:
+    """The newest of the manual prices and the order price; a manual price wins its day."""
+    candidates = [PricePoint(m.date, m.price, PriceOrigin.MANUELL) for m in manual]
+    if purchases:
+        newest = _newest_first(purchases)[0]
+        candidates.append(PricePoint(newest.date, newest.price, PriceOrigin.ORDER))
+    if not candidates:
         return None
-    newest = _newest_first(purchases)[0]
-    return PricePoint(newest.date, newest.price, PriceOrigin.ORDER)
+    return max(candidates, key=lambda c: (c.date, c.origin is PriceOrigin.MANUELL))
 
 
 def value_order(p: Purchase, price: Decimal) -> OrderValue:
@@ -53,14 +58,14 @@ def value_order(p: Purchase, price: Decimal) -> OrderValue:
 
 
 def value_position(
-    s: Security, purchases: Sequence[Purchase], price: PricePoint | None = None
+    s: Security, purchases: Sequence[Purchase], manual: Sequence[ManualPrice]
 ) -> PositionValue:
-    """Value all orders of a security at one price; without a price, at the current price.
+    """Value all orders of a security at its current price.
 
     Nothing is rounded here (ADR-0005), and the gain in percent is weighted by cost.
     """
-    point = price or current_price(purchases)
-    if point is None:
+    point = current_price(manual, purchases)
+    if point is None or not purchases:
         raise ValueError("Eine Position ohne Kauf hat keinen Wert.")
     orders = [value_order(p, point.price) for p in _newest_first(purchases)]
     quantity = sum(o.purchase.quantity for o in orders)
