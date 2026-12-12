@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0007: Depot sortieren und Spalten ausblenden</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; background: #f4f4f4; }
+  h1 { font-size: 1.3rem; }
+  .screen { background: #fff; border: 1px solid #bbb; border-radius: 6px; padding: 1rem 1.25rem; margin: 0 0 2rem; max-width: 1000px; }
+  .screen > .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #777; margin-bottom: .5rem; }
+  nav { border-bottom: 1px solid #ddd; padding-bottom: .5rem; margin-bottom: 1rem; }
+  nav span { margin-right: 1.25rem; text-decoration: underline; color: #1a4fa0; }
+  nav b { margin-right: 1.25rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  th, td { border-bottom: 1px solid #e3e3e3; padding: .35rem .45rem; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #fafafa; }
+  tr.sum td { font-weight: bold; border-top: 2px solid #999; }
+  .pos { color: #1b7a2b; } .neg { color: #b3261e; }
+  .btn { display: inline-block; border: 1px solid #1a4fa0; color: #1a4fa0; border-radius: 4px; padding: .3rem .8rem; margin: .5rem .5rem 0 0; }
+  .btn.primary { background: #1a4fa0; color: #fff; }
+  .link { text-decoration: underline; color: #1a4fa0; margin-left: .5rem; }
+  .link.danger { color: #b3261e; }
+  form .row { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem; align-items: center; margin: .4rem 0; }
+  .field { border: 1px solid #999; border-radius: 3px; padding: .25rem .4rem; min-height: 1.2rem; background: #fff; }
+  .field.err { border-color: #b3261e; background: #fdf0ef; }
+  .msg { grid-column: 2; color: #b3261e; font-size: .85rem; margin-top: -.25rem; }
+  .note { color: #666; font-size: .85rem; }
+  .tag { font-size: .75rem; border: 1px solid #999; border-radius: 3px; padding: 0 .3rem; color: #555; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem 1.5rem; margin: .75rem 0 1rem; font-size: .95rem; }
+  .facts div span { display: block; color: #777; font-size: .75rem; }
+</style>
+</head>
+<body>
+<h1>Wireframe ext-0007: Depot sortieren und Spalten ausblenden</h1>
+<p class="note">Statische Skizze. Adresse: /?sort=gain_pct&amp;dir=desc&amp;hide=realized,dividends</p>
+
+<div class="screen">
+  <div class="label">1 · Depot nach „Gewinn (%)“ absteigend, ohne „Realisiert“ und „Dividenden“, AC-1, AC-3, AC-4</div>
+  <nav><b>Depot</b><span>Kauf erfassen</span></nav>
+  <p><span class="btn">Spalten ▾</span><span class="link">Geschlossene Positionen einblenden</span></p>
+  <table>
+    <tr><th><span class="link" style="margin:0">Wertpapier</span></th><th><span class="link">Stück</span></th><th><span class="link">Aktueller Kurs (€)</span></th><th><span class="link">Einstand (€)</span></th><th><span class="link">Marktwert (€)</span></th><th><span class="link">Gewinn (€)</span></th><th><span class="link">Gewinn (%) ▼</span></th><th><span class="link">Gesamt (€)</span></th><th><span class="link">Gesamt (%)</span></th><th><span class="link">Rendite p. a. (%)</span></th></tr>
+    <tr><td>Welt-ETF <span class="tag">ETF</span></td><td>3</td><td>130,00</td><td>360,60</td><td>390,00</td><td class="pos">29,40</td><td class="pos">8,15</td><td class="pos">476,60</td><td class="pos">29,75</td><td class="pos">59,11</td></tr>
+    <tr><td>Beispiel-Aktie <span class="tag">Aktie</span></td><td>20</td><td>45,00</td><td>1.000,00</td><td>900,00</td><td class="neg">−100,00</td><td class="neg">−10,00</td><td class="neg">−100,00</td><td class="neg">−10,00</td><td>–</td></tr>
+    <tr class="sum"><td>Summe</td><td></td><td></td><td>1.360,60</td><td>1.290,00</td><td class="neg">−70,60</td><td class="neg">−5,19</td><td class="pos">376,60</td><td class="pos">14,47</td><td class="pos">22,57</td></tr>
+  </table>
+  <p class="note">Absteigend; Werte „–“ stehen am Ende. Die Summenzeile steht immer unten und rechnet wie unsortiert. Ein Klick auf eine andere Überschrift sortiert aufsteigend nach ihr, ein zweiter kehrt um.</p>
+</div>
+
+<div class="screen">
+  <div class="label">2 · Menü „Spalten“ geöffnet, AC-4</div>
+  <form>
+    <div><label>☑ Stück</label></div>
+    <div><label>☑ Aktueller Kurs</label></div>
+    <div><label>☑ Einstand</label></div>
+    <div><label>☑ Marktwert</label></div>
+    <div><label>☑ Gewinn (€)</label></div>
+    <div><label>☑ Gewinn (%)</label></div>
+    <div><label>☐ Realisiert</label></div>
+    <div><label>☐ Dividenden</label></div>
+    <div><label>☑ Gesamt (€)</label></div>
+    <div><label>☑ Gesamt (%)</label></div>
+    <div><label>☑ Rendite p. a.</label></div>
+    <span class="btn primary">Übernehmen</span>
+  </form>
+  <p class="note">„Wertpapier“ steht nicht in der Liste. Mit htmx wird nur die Tabelle neu geladen, und die Adresse ändert sich.</p>
+</div>
+
+</body>
+</html>
