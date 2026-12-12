@@ -65,8 +65,9 @@ def _kauf_response(
 
 
 @router.get("/")
-def index() -> RedirectResponse:
-    return RedirectResponse("/kauf", status_code=303)
+def depot_page(request: Request) -> HTMLResponse:
+    context = {"depot": _orderbook(request).depot()}
+    return _TEMPLATES.TemplateResponse(request, "depot.html", context)
 
 
 @router.get("/kauf")
