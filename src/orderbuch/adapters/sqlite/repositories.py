@@ -5,18 +5,20 @@ from decimal import Decimal
 
 from orderbuch.domain.model import ManualPrice, Security, SecurityType, Trade, TradeKind
 
+_SELECT_TRADE = "SELECT id, security_id, kind, date, quantity, price, costs, venue, note FROM trade"
+
 
 def _security(row: tuple[int, str, str, str]) -> Security:
     id_, isin, name, type_ = row
     return Security(id_, isin, name, SecurityType(type_))
 
 
-def _trade(row: tuple[int, int, str, int, str, str, str | None, str | None]) -> Trade:
-    id_, security_id, day, quantity, price, costs, venue, note = row
+def _trade(row: tuple[int, int, str, str, int, str, str, str | None, str | None]) -> Trade:
+    id_, security_id, kind, day, quantity, price, costs, venue, note = row
     return Trade(
         id_,
         security_id,
-        TradeKind.BUY,
+        TradeKind(kind),
         date.fromisoformat(day),
         quantity,
         Decimal(price),
@@ -72,9 +74,10 @@ class SqliteTradeRepository:
         # str(Decimal) is exact and reads back as the same Decimal (ADR-0005).
         cursor = self._conn.execute(
             "INSERT INTO trade (security_id, kind, date, quantity, price, costs, venue, note)"
-            " VALUES (?, 'KAUF', ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 t.security_id,
+                t.kind.value,
                 t.date.isoformat(),
                 t.quantity,
                 str(t.price),
@@ -87,18 +90,18 @@ class SqliteTradeRepository:
 
     def get(self, id: int) -> Trade | None:
         row = self._conn.execute(
-            "SELECT id, security_id, date, quantity, price, costs, venue, note FROM trade"
-            " WHERE id = ? AND kind = 'KAUF'",
+            _SELECT_TRADE + " WHERE id = ?",
             (id,),
         ).fetchone()
         return _trade(row) if row else None
 
     def update(self, t: Trade) -> None:
         self._conn.execute(
-            "UPDATE trade SET security_id = ?, date = ?, quantity = ?, price = ?, costs = ?,"
-            " venue = ?, note = ? WHERE id = ? AND kind = 'KAUF'",
+            "UPDATE trade SET security_id = ?, kind = ?, date = ?, quantity = ?, price = ?,"
+            " costs = ?, venue = ?, note = ? WHERE id = ?",
             (
                 t.security_id,
+                t.kind.value,
                 t.date.isoformat(),
                 t.quantity,
                 str(t.price),
@@ -110,12 +113,11 @@ class SqliteTradeRepository:
         )
 
     def delete(self, id: int) -> None:
-        self._conn.execute("DELETE FROM trade WHERE id = ? AND kind = 'KAUF'", (id,))
+        self._conn.execute("DELETE FROM trade WHERE id = ?", (id,))
 
     def for_security(self, id: int) -> list[Trade]:
         rows = self._conn.execute(
-            "SELECT id, security_id, date, quantity, price, costs, venue, note FROM trade"
-            " WHERE security_id = ? AND kind = 'KAUF' ORDER BY date, id",
+            _SELECT_TRADE + " WHERE security_id = ? ORDER BY date, id",
             (id,),
         ).fetchall()
         return [_trade(row) for row in rows]
@@ -127,14 +129,14 @@ class SqlitePriceRepository:
 
     def upsert_manual(self, mp: ManualPrice) -> None:
         self._conn.execute(
-            "INSERT INTO price (security_id, date, price, source) VALUES (?, ?, ?, 'MANUELL')"
+            "INSERT INTO price (security_id, date, price, source) VALUES (?, ?, ?, 'MANUAL')"
             " ON CONFLICT (security_id, date, source) DO UPDATE SET price = excluded.price",
             (mp.security_id, mp.date.isoformat(), str(mp.price)),
         )
 
     def for_security(self, id: int) -> list[ManualPrice]:
         rows = self._conn.execute(
-            "SELECT date, price FROM price WHERE security_id = ? AND source = 'MANUELL'"
+            "SELECT date, price FROM price WHERE security_id = ? AND source = 'MANUAL'"
             " ORDER BY date",
             (id,),
         ).fetchall()

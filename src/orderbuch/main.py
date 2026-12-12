@@ -8,7 +8,7 @@ from pathlib import Path
 
 import uvicorn
 
-from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
+from orderbuch.adapters.sqlite import OutdatedDataFile, SqliteUnitOfWork, open_database
 from orderbuch.adapters.web.app import create_app
 from orderbuch.application.orderbook import Orderbook
 
@@ -39,6 +39,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         conn = open_database(path)
+    except OutdatedDataFile as error:
+        print(
+            f"orderbuch: Datendatei {path} hat ein älteres Format; bitte neu anlegen.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from error
     except (OSError, sqlite3.Error) as error:
         print(f"orderbuch: Datendatei {path} lässt sich nicht öffnen: {error}", file=sys.stderr)
         raise SystemExit(2) from error

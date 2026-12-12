@@ -9,7 +9,7 @@
   <tr><th>Wertpapier</th><th>Stück</th><th>Aktueller Kurs (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th></tr>
   {% for position in depot.positions %}
   {% set security = position.security %}
-  <tr><td><a href="/positions/{{ security.id }}">{{ security.name }}</a> <span class="tag">{{ "Aktie" if security.type == "AKTIE" else "ETF" }}</span></td><td>{{ position.quantity }}</td><td>{{ position.price.price|eur }} <span class="tag">{{ "manuell" if position.price.origin == "MANUELL" else "Order" }}</span></td><td>{{ position.cost|eur }}</td><td>{{ position.market|eur }}</td><td class="{{ gain_class(position.gain) }}">{{ position.gain|eur }}</td><td class="{{ gain_class(position.gain) }}">{{ position.gain_pct|pct }}</td></tr>
+  <tr><td><a href="/positions/{{ security.id }}">{{ security.name }}</a> <span class="tag">{{ "Aktie" if security.type == "STOCK" else "ETF" }}</span></td><td>{{ position.quantity }}</td><td>{{ position.price.price|eur }} <span class="tag">{{ "manuell" if position.price.origin == "MANUAL" else "Order" }}</span></td><td>{{ position.cost|eur }}</td><td>{{ position.market|eur }}</td><td class="{{ gain_class(position.gain) }}">{{ position.gain|eur }}</td><td class="{{ gain_class(position.gain) }}">{{ position.gain_pct|pct }}</td></tr>
   {% endfor %}
   <tr class="sum"><td>Summe</td><td></td><td></td><td>{{ depot.cost|eur }}</td><td>{{ depot.market|eur }}</td><td class="{{ gain_class(depot.gain) }}">{{ depot.gain|eur }}</td><td class="{{ gain_class(depot.gain) }}">{{ depot.gain_pct|pct }}</td></tr>
 </table>

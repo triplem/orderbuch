@@ -39,13 +39,13 @@ def _newest_first(trades: Sequence[Trade]) -> list[Trade]:
 
 def current_price(manual: Sequence[ManualPrice], trades: Sequence[Trade]) -> PricePoint | None:
     """The newest of the manual prices and the order price; a manual price wins its day."""
-    candidates = [PricePoint(m.date, m.price, PriceOrigin.MANUELL) for m in manual]
+    candidates = [PricePoint(m.date, m.price, PriceOrigin.MANUAL) for m in manual]
     if trades:
         newest = _newest_first(trades)[0]
         candidates.append(PricePoint(newest.date, newest.price, PriceOrigin.ORDER))
     if not candidates:
         return None
-    return max(candidates, key=lambda c: (c.date, c.origin is PriceOrigin.MANUELL))
+    return max(candidates, key=lambda c: (c.date, c.origin is PriceOrigin.MANUAL))
 
 
 def value_order(p: Trade, price: Decimal) -> OrderValue:

@@ -6,7 +6,7 @@
 <div class="facts">
   <div><span>Stück</span>{{ position.quantity }}</div>
   <div><span>Ø-Einstandskurs</span>{{ position.avg_cost|eur }} €</div>
-  <div><span>Aktueller Kurs</span>{{ price.price|eur }} € · {{ price.date|german_date }} · <span class="tag">{{ "manuell" if price.origin == "MANUELL" else "Order" }}</span></div>
+  <div><span>Aktueller Kurs</span>{{ price.price|eur }} € · {{ price.date|german_date }} · <span class="tag">{{ "manuell" if price.origin == "MANUAL" else "Order" }}</span></div>
   <div><span>Einstand</span>{{ position.cost|eur }} €</div>
   <div><span>Marktwert</span>{{ position.market|eur }} €</div>
   <div><span>Gewinn</span><b class="{{ gain_class(position.gain) }}">{{ position.gain|eur }} € · {{ position.gain_pct|pct }} %</b></div>

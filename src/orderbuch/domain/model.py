@@ -6,15 +6,16 @@ from enum import StrEnum
 
 class SecurityType(StrEnum):
     ETF = "ETF"
-    AKTIE = "AKTIE"
+    STOCK = "STOCK"
 
 
 class TradeKind(StrEnum):
     BUY = "BUY"
+    SELL = "SELL"
 
 
 class PriceOrigin(StrEnum):
-    MANUELL = "MANUELL"
+    MANUAL = "MANUAL"
     ORDER = "ORDER"
 
 
