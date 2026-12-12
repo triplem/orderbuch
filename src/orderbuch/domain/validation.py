@@ -3,7 +3,15 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from orderbuch.domain.model import PurchaseForm, Security, SecurityType, Trade, TradeKind
+from orderbuch.domain.fifo import Uncovered
+from orderbuch.domain.model import (
+    PurchaseForm,
+    SaleForm,
+    Security,
+    SecurityType,
+    Trade,
+    TradeKind,
+)
 
 _ISIN_FORMAT = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 # A letter in place of the check digit is reported as a wrong check digit, as in the wireframe.
@@ -199,6 +207,34 @@ def validate_purchase_edit(
     security_id = _known_security_id(form.security_id, out)
     purchase = _purchase(form, purchase_id, security_id, today, out)
     return out.errors or purchase
+
+
+def validate_sale(form: SaleForm, security_id: int, today: date) -> Trade | list[FieldError]:
+    """Check a sale on its own; whether the stock covers it needs the other orders."""
+    out = _Collector()
+    sale = Trade(
+        id=None,
+        security_id=security_id,
+        kind=TradeKind.SELL,
+        date=_date(form.date, today, out),
+        quantity=_quantity(form.quantity, out),
+        price=_price(form.price, "Verkaufskurs", out),
+        costs=_costs(form.costs, out),
+        venue=form.venue.strip() or None,
+        note=form.note.strip() or None,
+    )
+    return out.errors or sale
+
+
+def uncovered_error(u: Uncovered, new_sale: Trade | None) -> FieldError:
+    """Name the stock if the new sale is uncovered itself, else the sale it leaves uncovered."""
+    day = u.sale.date.strftime("%d.%m.%Y")
+    if new_sale is not None and u.sale == new_sale:
+        return FieldError("quantity", f"Am {day} sind nur {u.available} Stück im Bestand.")
+    return FieldError(
+        "quantity",
+        f"Danach wäre der Verkauf vom {day} über {u.sale.quantity} Stück nicht mehr gedeckt.",
+    )
 
 
 def validate_price(

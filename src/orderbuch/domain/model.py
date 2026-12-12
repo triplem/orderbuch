@@ -68,3 +68,15 @@ class PurchaseForm:
     costs: str
     venue: str
     note: str
+
+
+@dataclass(frozen=True)
+class SaleForm:
+    """The sale form as typed, so a rejected form can be shown again unchanged."""
+
+    date: str
+    quantity: str
+    price: str
+    costs: str
+    venue: str
+    note: str
