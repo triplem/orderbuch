@@ -12,7 +12,14 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import DividendForm, PurchaseForm, SaleForm, Security, Trade
+from orderbuch.domain.model import (
+    Dividend,
+    DividendForm,
+    PurchaseForm,
+    SaleForm,
+    Security,
+    Trade,
+)
 from orderbuch.domain.validation import FieldError
 
 _HERE = Path(__file__).parent
@@ -286,15 +293,24 @@ class DividendFields(BaseModel):
 
 
 def _dividend_response(
-    request: Request, security_id: int, form: DividendForm, errors: list[FieldError] | None = None
+    request: Request,
+    security_id: int,
+    form: DividendForm,
+    errors: list[FieldError] | None = None,
+    dividend: Dividend | None = None,
 ) -> HTMLResponse:
-    """The whole page, or only the form when htmx swaps it in place."""
+    """The whole page, or only the form when htmx swaps it in place.
+
+    With a stored dividend the form corrects it, without one it records a new dividend.
+    """
     position = _orderbook(request).position(security_id)
     if position is None:
         raise HTTPException(status_code=404, detail="Position nicht gefunden")
-    template = "_dividend_form.html" if _is_htmx(request) else "dividend_new.html"
+    page = "dividend_new.html" if dividend is None else "dividend_edit.html"
+    template = "_dividend_form.html" if _is_htmx(request) else page
     context = {
         "position": position,
+        "dividend": dividend,
         "form": form,
         "errors": {e.field: e.message for e in errors or []},
     }
@@ -316,6 +332,42 @@ def dividend_post(
         raise HTTPException(status_code=404, detail="Position nicht gefunden")
     if errors:
         return _dividend_response(request, security_id, form, errors)
+    return _redirect(request, f"/positions/{security_id}")
+
+
+def _stored_dividend(request: Request, dividend_id: int) -> Dividend:
+    dividend = _orderbook(request).dividend(dividend_id)
+    if dividend is None:
+        raise HTTPException(status_code=404, detail="Dividende nicht gefunden")
+    return dividend
+
+
+@router.get("/dividends/{dividend_id}/edit")
+def dividend_edit_page(request: Request, dividend_id: int) -> HTMLResponse:
+    d = _stored_dividend(request, dividend_id)
+    form = DividendForm(date=d.date.isoformat(), amount=_form_amount(d.amount), note=d.note or "")
+    return _dividend_response(request, d.security_id, form, dividend=d)
+
+
+@router.post("/dividends/{dividend_id}/edit")
+def dividend_edit_post(
+    request: Request, dividend_id: int, fields: Annotated[DividendFields, Form()]
+) -> Response:
+    form = DividendForm(**fields.model_dump())
+    result = _orderbook(request).correct_dividend(dividend_id, form)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Dividende nicht gefunden")
+    if isinstance(result, list):
+        d = _stored_dividend(request, dividend_id)
+        return _dividend_response(request, d.security_id, form, result, dividend=d)
+    return _redirect(request, f"/positions/{result}")
+
+
+@router.post("/dividends/{dividend_id}/delete")
+def dividend_delete_post(request: Request, dividend_id: int) -> Response:
+    security_id = _orderbook(request).delete_dividend(dividend_id)
+    if security_id is None:
+        raise HTTPException(status_code=404, detail="Dividende nicht gefunden")
     return _redirect(request, f"/positions/{security_id}")
 
 

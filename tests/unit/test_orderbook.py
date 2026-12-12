@@ -796,3 +796,101 @@ def test_purchase_with_a_sale_left_is_not_the_last_order(
             "quantity", "Danach wäre der Verkauf vom 01.10.2025 über 4 Stück nicht mehr gedeckt."
         )
     ]
+
+
+def _both_dividends(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> int:
+    """The position at the end of ext-0004 with the June dividend as id 1, December as id 2."""
+    security_id = _orders_and_sale(orderbook, purchase_form, sale_form)
+    assert orderbook.record_price(security_id, "2026-12-05", "130,00") == []
+    assert orderbook.record_dividend(security_id, JUNE) == []
+    assert orderbook.record_dividend(security_id, DECEMBER) == []
+    return security_id
+
+
+def _totals(orderbook: Orderbook, security_id: int) -> tuple[Decimal, Decimal, Decimal]:
+    position = orderbook.position(security_id)
+    assert position is not None
+    return position.dividends, position.total_gain, round(position.total_pct * 100, 2)
+
+
+def test_dividend_reads_a_stored_dividend(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_dividends(orderbook, purchase_form, sale_form)
+
+    assert orderbook.dividend(1) == Dividend(
+        1, security_id, date(2025, 6, 15), Decimal("8.50"), "Halbjahr"
+    )
+    assert orderbook.dividend(99) is None
+
+
+def test_correct_dividend_of_december_to_3_10_revalues_the_position(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_dividends(orderbook, purchase_form, sale_form)
+
+    assert orderbook.correct_dividend(2, DividendForm("2025-12-15", "3,10", "")) == security_id
+
+    assert orderbook.dividend(2) == Dividend(
+        2, security_id, date(2025, 12, 15), Decimal("3.10"), None
+    )
+    assert _totals(orderbook, security_id) == (
+        Decimal("11.60"),
+        Decimal("477.60"),
+        Decimal("29.81"),
+    )
+
+
+def test_rejected_dividend_correction_changes_nothing(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_dividends(orderbook, purchase_form, sale_form)
+    before = _dividends(orderbook, security_id)
+
+    result = orderbook.correct_dividend(2, DividendForm("01.01.2030", "abc", ""))
+
+    assert result == [
+        FieldError("date", "Das Datum darf nicht in der Zukunft liegen."),
+        FieldError("amount", "Bitte einen Betrag angeben, etwa 100,00."),
+    ]
+    assert _dividends(orderbook, security_id) == before
+
+
+def test_delete_dividend_of_june_revalues_the_position(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_dividends(orderbook, purchase_form, sale_form)
+
+    assert orderbook.delete_dividend(1) == security_id
+
+    assert orderbook.dividend(1) is None
+    assert [d.id for d in _dividends(orderbook, security_id)] == [2]
+    assert _totals(orderbook, security_id) == (
+        Decimal("2.10"),
+        Decimal("468.10"),
+        Decimal("29.22"),
+    )
+
+
+def test_unknown_dividend_is_neither_corrected_nor_deleted(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    security_id = _both_dividends(orderbook, purchase_form, sale_form)
+    before = _dividends(orderbook, security_id)
+
+    assert orderbook.correct_dividend(99, DividendForm("2025-12-15", "3,10", "")) is None
+    assert orderbook.correct_dividend(99, DividendForm("", "abc", "")) is None
+    assert orderbook.delete_dividend(99) is None
+    assert _dividends(orderbook, security_id) == before
+
+
+def test_deleting_the_dividends_frees_the_only_order(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = _only_order_with_a_dividend(orderbook, purchase_form)
+
+    assert orderbook.delete_dividend(1) == security_id
+
+    assert orderbook.delete_purchase(1) == DeleteResult(security_id, remaining=0)

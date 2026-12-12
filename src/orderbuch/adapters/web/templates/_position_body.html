@@ -45,9 +45,11 @@
 <h2>Dividenden</h2>
 {% if position.dividend_list %}
 <table>
-  <tr><th>Datum</th><th>Betrag netto (€)</th><th>Notiz</th></tr>
+  <tr><th>Datum</th><th>Betrag netto (€)</th><th>Notiz</th><th></th></tr>
   {% for dividend in position.dividend_list %}
-  <tr><td>{{ dividend.date|german_date }}</td><td>{{ dividend.amount|eur }}</td><td>{{ dividend.note or "" }}</td></tr>
+  <tr><td>{{ dividend.date|german_date }}</td><td>{{ dividend.amount|eur }}</td><td>{{ dividend.note or "" }}</td><td><a href="/dividends/{{ dividend.id }}/edit">Bearbeiten</a>
+    {% set delete_url = "/dividends/%d/delete"|format(dividend.id) %}
+    <form class="inline" method="post" action="{{ delete_url }}" hx-post="{{ delete_url }}" hx-confirm="Dividende vom {{ dividend.date|german_date }} über {{ dividend.amount|eur }} € löschen?"><button type="submit" class="danger">Löschen</button></form></td></tr>
   {% endfor %}
 </table>
 <p class="note">Neueste Dividende oben, Beträge netto.</p>

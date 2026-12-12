@@ -2,6 +2,9 @@
 # [project.scripts] or FastAPI routes; naming them here marks them used.
 from orderbuch.adapters.web.app import (
     depot_page,
+    dividend_delete_post,
+    dividend_edit_page,
+    dividend_edit_post,
     dividend_page,
     dividend_post,
     order_delete_post,
@@ -36,4 +39,7 @@ ENTRY_POINTS = (
     sale_post,
     dividend_page,
     dividend_post,
+    dividend_edit_page,
+    dividend_edit_post,
+    dividend_delete_post,
 )
