@@ -176,7 +176,8 @@ class Orderbook:
             return None
         return value_position(security, trades, manual)
 
-    def depot(self) -> DepotValue:
+    def depot(self, include_closed: bool = False) -> DepotValue:
+        """Value every position; closed ones are listed on request but always summed."""
         with self._uow_factory() as uow:
             holdings = [
                 (s, uow.trades.for_security(s.id), uow.prices.for_security(s.id))
@@ -184,4 +185,7 @@ class Orderbook:
                 if s.id is not None
             ]
         # A security without purchases holds nothing, and value_position cannot value it.
-        return value_depot([value_position(s, p, m) for s, p, m in holdings if p])
+        depot = value_depot([value_position(s, p, m) for s, p, m in holdings if p])
+        if include_closed:
+            return depot
+        return replace(depot, positions=[p for p in depot.positions if not p.closed])

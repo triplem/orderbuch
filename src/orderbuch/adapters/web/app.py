@@ -79,9 +79,11 @@ def _purchase_response(
 
 
 @router.get("/")
-def depot_page(request: Request) -> HTMLResponse:
-    context = {"depot": _orderbook(request).depot()}
-    return _TEMPLATES.TemplateResponse(request, "depot.html", context)
+def depot_page(request: Request, closed: bool = False) -> HTMLResponse:
+    """The whole page, or only the table when the switch for closed positions swaps it."""
+    template = "_depot_table.html" if _is_htmx(request) else "depot.html"
+    context = {"depot": _orderbook(request).depot(include_closed=closed), "closed": closed}
+    return _TEMPLATES.TemplateResponse(request, template, context)
 
 
 @router.get("/purchases/new")
