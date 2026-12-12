@@ -198,3 +198,14 @@ def test_depot_page_has_the_table_to_swap(client: TestClient) -> None:
 
     assert "<h1>Depot</h1>" in page
     assert 'id="depot-table"' in page
+
+
+def test_depot_of_only_closed_positions_offers_the_switch(client: TestClient) -> None:
+    assert client.post("/purchases", data=OLD_FIELDS).status_code == 303
+    assert client.post("/positions/1/sales", data=OLD_SALE).status_code == 303
+
+    page = client.get("/").text
+
+    assert "Noch keine Käufe erfasst." not in _text(page)
+    assert _rows(page) == [HEADER, "Summe 0,00 0,00 0,00 0,00 50,00"]
+    assert "Geschlossene Positionen einblenden" in page

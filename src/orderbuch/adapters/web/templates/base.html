@@ -10,6 +10,10 @@
     nav a { margin-right: 1.25rem; }
     nav a[aria-current] { font-weight: bold; color: inherit; text-decoration: none; }
     tr.sum td { font-weight: bold; border-top: 2px solid #999; }
+    tr.closed td { color: #777; }
+    .switch { color: inherit; text-decoration: none; }
+    .switch::before { content: ""; display: inline-block; width: .8rem; height: .8rem; border: 1px solid #555; margin-right: .3rem; vertical-align: middle; }
+    .switch[aria-checked="true"]::before { background: #1a4fa0; }
     .empty { border: 1px dashed #aaa; padding: 1.5rem; text-align: center; color: #666; }
     form.inline { display: inline; margin-left: .5rem; }
     button.danger { color: #b3261e; }
