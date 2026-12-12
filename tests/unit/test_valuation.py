@@ -438,3 +438,59 @@ def test_closed_position_changes_only_the_realized_sum_of_the_depot() -> None:
 
 def test_empty_depot_has_no_realized_gain() -> None:
     assert value_depot([]).realized == Decimal(0)
+
+
+def _depot_of_ac_6() -> list[PositionValue]:
+    """Welt-ETF after the sale with both dividends, and Beispiel-Aktie without dividends."""
+    return [
+        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER]),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER], []),
+    ]
+
+
+def test_depot_sums_dividends_and_total_gain_of_ac_6() -> None:
+    depot = value_depot(_depot_of_ac_6())
+
+    assert depot.dividends == Decimal("10.60")
+    assert depot.total_cost == Decimal("2602.00")
+    assert depot.total_gain == Decimal("376.60")
+    assert depot.total_pct == Decimal("376.60") / Decimal("2602.00")
+    assert round(depot.total_pct * 100, 2) == Decimal("14.47")
+
+
+def test_depot_total_pct_is_weighted_by_cost_not_the_mean() -> None:
+    positions = _depot_of_ac_6()
+
+    depot = value_depot(positions)
+
+    mean = sum((p.total_pct for p in positions), Decimal(0)) / 2
+    assert round(mean * 100, 2) == Decimal("9.88")
+    assert depot.total_pct != mean
+
+
+def test_depot_total_is_gain_plus_realized_plus_dividends() -> None:
+    depot = value_depot(_depot_of_ac_6())
+
+    assert depot.total_gain == depot.gain + depot.realized + depot.dividends
+
+
+def test_closed_position_counts_in_the_dividends_and_totals_of_the_depot() -> None:
+    old_dividend = Dividend(3, 4, date(2025, 4, 1), Decimal("5.00"), None)
+    positions = [
+        *_depot_of_ac_6(),
+        value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], [old_dividend]),
+    ]
+
+    depot = value_depot(positions)
+
+    assert depot.dividends == Decimal("15.60")
+    assert depot.total_cost == Decimal("3102.00")
+    assert depot.total_gain == Decimal("431.60")
+    assert depot.total_pct == Decimal("431.60") / Decimal("3102.00")
+
+
+def test_empty_depot_has_zero_totals() -> None:
+    depot = value_depot([])
+
+    sums = (depot.dividends, depot.total_cost, depot.total_gain, depot.total_pct)
+    assert sums == (Decimal(0),) * 4
