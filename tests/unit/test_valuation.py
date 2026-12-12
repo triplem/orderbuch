@@ -11,7 +11,14 @@ from orderbuch.domain.model import (
     Security,
     SecurityType,
 )
-from orderbuch.domain.valuation import current_price, order_cost, value_order, value_position
+from orderbuch.domain.valuation import (
+    PositionValue,
+    current_price,
+    order_cost,
+    value_depot,
+    value_order,
+    value_position,
+)
 
 WELT_ETF = Security(1, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
 ORDER_1 = Purchase(1, 1, date(2025, 2, 1), 10, Decimal("100.00"), Decimal("1.00"), None, None)
@@ -141,3 +148,57 @@ def test_position_lists_its_orders_newest_first() -> None:
 def test_position_without_orders_cannot_be_valued() -> None:
     with pytest.raises(ValueError, match="Kauf"):
         value_position(WELT_ETF, [], [AT_130])
+
+
+# The second position of the wireframe: 20 x 45,00 + 100,00 costs, valued at its order price.
+BEISPIEL_AKTIE = Security(2, "DE0007164600", "Beispiel-Aktie", SecurityType.AKTIE)
+AKTIE_ORDER = Purchase(3, 2, date(2025, 3, 1), 20, Decimal("45.00"), Decimal("100.00"), None, None)
+
+
+def _two_positions() -> list[PositionValue]:
+    return [
+        value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130]),
+        value_position(BEISPIEL_AKTIE, [AKTIE_ORDER], []),
+    ]
+
+
+def test_depot_sums_cost_market_and_gain_of_its_positions() -> None:
+    depot = value_depot(_two_positions())
+
+    assert depot.cost == Decimal("2602.00")
+    assert depot.market == Decimal("2850.00")
+    assert depot.gain == Decimal("248.00")
+
+
+def test_depot_gain_pct_is_sum_of_gain_over_sum_of_cost_not_the_mean() -> None:
+    positions = _two_positions()
+
+    depot = value_depot(positions)
+
+    assert depot.gain_pct == Decimal("248.00") / Decimal("2602.00")
+    assert round(depot.gain_pct * 100, 2) == Decimal("9.53")
+    mean = sum((p.gain_pct for p in positions), Decimal(0)) / 2
+    assert round(mean * 100, 2) == Decimal("5.86")
+    assert depot.gain_pct != mean
+
+
+def test_depot_sorts_its_positions_by_name() -> None:
+    depot = value_depot(_two_positions())
+
+    assert [p.security.name for p in depot.positions] == ["Beispiel-Aktie", "Welt-ETF"]
+
+
+def test_depot_sorts_names_regardless_of_case() -> None:
+    lower = Security(3, "US0378331005", "apfel AG", SecurityType.AKTIE)
+    positions = [*_two_positions(), value_position(lower, [AKTIE_ORDER], [])]
+
+    depot = value_depot(positions)
+
+    assert [p.security.name for p in depot.positions] == ["apfel AG", "Beispiel-Aktie", "Welt-ETF"]
+
+
+def test_empty_depot_has_zero_sums() -> None:
+    depot = value_depot([])
+
+    assert depot.positions == []
+    assert (depot.cost, depot.market, depot.gain, depot.gain_pct) == (Decimal(0),) * 4

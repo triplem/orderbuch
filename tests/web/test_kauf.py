@@ -17,12 +17,6 @@ def _post(client: TestClient, changes: dict[str, str] | None = None, *, htmx: bo
     return str(response.headers.get("HX-Redirect", response.text))
 
 
-def test_root_leads_to_kauf(client: TestClient) -> None:
-    response = client.get("/")
-    assert response.status_code in {303, 307}
-    assert response.headers["location"] == "/kauf"
-
-
 def test_kauf_shows_the_form(client: TestClient) -> None:
     response = client.get("/kauf")
 

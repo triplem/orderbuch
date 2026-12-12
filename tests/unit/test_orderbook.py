@@ -93,3 +93,33 @@ def test_price_of_unknown_security_is_rejected(orderbook: Orderbook) -> None:
     assert orderbook.record_price(1, "2026-12-05", "130,00") == [
         FieldError("security_id", "Bitte ein Wertpapier wählen.")
     ]
+
+
+def test_depot_without_purchases_is_empty(orderbook: Orderbook) -> None:
+    depot = orderbook.depot()
+
+    assert depot.positions == []
+    assert depot.cost == 0
+
+
+def test_depot_values_every_security_with_its_prices(
+    orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    etf_id = orderbook.record_purchase(purchase_form())
+    aktie = purchase_form(
+        name="Beispiel-Aktie",
+        type="AKTIE",
+        isin="DE0007164600",
+        quantity="20",
+        price="45,00",
+        costs="100,00",
+    )
+    assert isinstance(orderbook.record_purchase(aktie), int)
+    assert isinstance(etf_id, int)
+    assert orderbook.record_price(etf_id, "2026-12-05", "130,00") == []
+
+    depot = orderbook.depot()
+
+    assert [p.security.name for p in depot.positions] == ["Beispiel-Aktie", "Welt-ETF"]
+    assert depot.cost == Decimal("2001.00")
+    assert depot.market == Decimal("2200.00")
