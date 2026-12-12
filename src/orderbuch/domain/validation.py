@@ -104,16 +104,16 @@ def _quantity(text: str, out: _Collector) -> int:
     return 0
 
 
-def _price(text: str, label: str, out: _Collector) -> Decimal:
+def _positive(field: str, text: str, label: str, out: _Collector) -> Decimal:
     if not text.strip():
-        out.fail("price", f"Bitte einen {label} angeben.")
+        out.fail(field, f"Bitte einen {label} angeben.")
         return Decimal(0)
-    price = parse_decimal(text)
-    if price is None:
-        out.fail("price", NOT_AN_AMOUNT)
-    elif price <= 0:
-        out.fail("price", f"Der {label} muss größer als 0 sein.")
-    return price or Decimal(0)
+    amount = parse_decimal(text)
+    if amount is None:
+        out.fail(field, NOT_AN_AMOUNT)
+    elif amount <= 0:
+        out.fail(field, f"Der {label} muss größer als 0 sein.")
+    return amount or Decimal(0)
 
 
 def _costs(text: str, out: _Collector) -> Decimal:
@@ -171,7 +171,7 @@ def _purchase(
         kind=TradeKind.BUY,
         date=_date(form.date, today, out),
         quantity=_quantity(form.quantity, out),
-        price=_price(form.price, "Kaufkurs", out),
+        price=_positive("price", form.price, "Kaufkurs", out),
         costs=_costs(form.costs, out),
         venue=form.venue.strip() or None,
         note=form.note.strip() or None,
@@ -218,7 +218,7 @@ def validate_sale(form: SaleForm, security_id: int, today: date) -> Trade | list
         kind=TradeKind.SELL,
         date=_date(form.date, today, out),
         quantity=_quantity(form.quantity, out),
-        price=_price(form.price, "Verkaufskurs", out),
+        price=_positive("price", form.price, "Verkaufskurs", out),
         costs=_costs(form.costs, out),
         venue=form.venue.strip() or None,
         note=form.note.strip() or None,
