@@ -6,7 +6,7 @@ AT_130 = {"date": "2026-12-05", "price": "130,00"}
 
 
 def _post_price(client: TestClient, fields: dict[str, str], *, htmx: bool = True) -> str:
-    response = client.post("/positionen/1/kurs", data=fields, headers=HX if htmx else None)
+    response = client.post("/positions/1/prices", data=fields, headers=HX if htmx else None)
     assert response.status_code == 200
     return str(response.text)
 
@@ -14,9 +14,9 @@ def _post_price(client: TestClient, fields: dict[str, str], *, htmx: bool = True
 def test_position_page_has_the_price_form(client: TestClient) -> None:
     page = _page_with_both_orders(client)
 
-    assert 'hx-post="/positionen/1/kurs"' in page
+    assert 'hx-post="/positions/1/prices"' in page
     assert 'method="post"' in page
-    assert 'action="/positionen/1/kurs"' in page
+    assert 'action="/positions/1/prices"' in page
     assert 'name="date"' in page
     assert 'name="price"' in page
     assert "Kurs speichern" in page
@@ -54,7 +54,7 @@ def test_second_price_of_the_same_day_replaces_the_first(client: TestClient) -> 
 
     _post_price(client, AT_130)
 
-    text = _text(client.get("/positionen/1").text)
+    text = _text(client.get("/positions/1").text)
     assert "Aktueller Kurs 130,00 € · 05.12.2026 · manuell" in text
     assert "125,00" not in text
 
@@ -62,11 +62,11 @@ def test_second_price_of_the_same_day_replaces_the_first(client: TestClient) -> 
 def test_without_htmx_the_price_leads_back_to_the_position(client: TestClient) -> None:
     _page_with_both_orders(client)
 
-    response = client.post("/positionen/1/kurs", data=AT_130)
+    response = client.post("/positions/1/prices", data=AT_130)
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/positionen/1"
-    assert "Marktwert 1.950,00 €" in _text(client.get("/positionen/1").text)
+    assert response.headers["location"] == "/positions/1"
+    assert "Marktwert 1.950,00 €" in _text(client.get("/positions/1").text)
 
 
 def test_invalid_price_is_reported_and_not_saved(client: TestClient) -> None:
@@ -92,6 +92,6 @@ def test_invalid_price_without_htmx_shows_the_whole_page(client: TestClient) -> 
 
 
 def test_price_of_an_unknown_security_is_not_found(client: TestClient) -> None:
-    response = client.post("/positionen/7/kurs", data=AT_130, headers=HX)
+    response = client.post("/positions/7/prices", data=AT_130, headers=HX)
 
     assert response.status_code == 404
