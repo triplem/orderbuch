@@ -17,6 +17,7 @@ NEW_SECURITY_ID = 0
 
 NOT_AN_AMOUNT = "Bitte einen Betrag angeben, etwa 100,00."
 UNKNOWN_SECURITY = "Bitte ein Wertpapier wählen."
+DUPLICATE_ISIN = "Diese ISIN gehört schon zu „{name}“."
 
 
 @dataclass(frozen=True)

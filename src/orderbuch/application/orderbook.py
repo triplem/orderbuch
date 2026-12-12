@@ -4,11 +4,14 @@ from dataclasses import replace
 from orderbuch.domain.model import ManualPrice, Purchase, PurchaseForm, Security
 from orderbuch.domain.ports import Clock, UnitOfWork
 from orderbuch.domain.validation import (
+    DUPLICATE_ISIN,
     UNKNOWN_SECURITY,
     FieldError,
+    normalize_isin,
     validate_price,
     validate_purchase,
     validate_purchase_edit,
+    validate_security,
 )
 from orderbuch.domain.valuation import DepotValue, PositionValue, value_depot, value_position
 
@@ -57,6 +60,29 @@ class Orderbook:
                 return [FieldError("security_id", UNKNOWN_SECURITY)]
             uow.purchases.update(result)
         return result.security_id
+
+    def security(self, security_id: int) -> Security | None:
+        with self._uow_factory() as uow:
+            return uow.securities.get(security_id)
+
+    def correct_security(
+        self, security_id: int, name: str, type_text: str, isin: str
+    ) -> list[FieldError] | None:
+        """Store corrected master data; an empty list means stored, None an unknown security."""
+        result = validate_security(name, type_text, isin, security_id)
+        errors = result if isinstance(result, list) else []
+        with self._uow_factory() as uow:
+            if uow.securities.get(security_id) is None:
+                return None
+            # Checked even when another field is invalid, so the form names every problem at once.
+            # The UNIQUE constraint of the schema stays the last safeguard.
+            other = uow.securities.by_isin(normalize_isin(isin))
+            if other is not None and other.id != security_id:
+                errors = [*errors, FieldError("isin", DUPLICATE_ISIN.format(name=other.name))]
+            if errors or isinstance(result, list):
+                return errors
+            uow.securities.update(result)
+        return []
 
     def record_price(self, security_id: int, date_text: str, price_text: str) -> list[FieldError]:
         """Store a manual price, replacing one of the same day; an empty list means stored."""

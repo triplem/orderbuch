@@ -49,6 +49,12 @@ class SqliteSecurityRepository:
         ).fetchone()
         return _security(row) if row else None
 
+    def update(self, s: Security) -> None:
+        self._conn.execute(
+            "UPDATE security SET isin = ?, name = ?, type = ? WHERE id = ?",
+            (s.isin, s.name, s.type.value, s.id),
+        )
+
     def all(self) -> list[Security]:
         rows = self._conn.execute(
             "SELECT id, isin, name, type FROM security ORDER BY name, id"
