@@ -52,8 +52,8 @@ def test_orders_show_their_value_newest_first(client: TestClient) -> None:
     rows = _rows(_page_with_both_orders(client))
 
     assert rows[1:] == [
-        f"01.08.2025 5 120,00 1,00 601,00 600,00 {MINUS}1,00 {MINUS}0,17 Xetra Bearbeiten",
-        "01.02.2025 10 100,00 1,00 1.001,00 1.200,00 199,00 19,88 Xetra Bearbeiten",
+        f"01.08.2025 5 120,00 1,00 601,00 600,00 {MINUS}1,00 {MINUS}0,17 Xetra Bearbeiten Löschen",
+        "01.02.2025 10 100,00 1,00 1.001,00 1.200,00 199,00 19,88 Xetra Bearbeiten Löschen",
     ]
 
 
