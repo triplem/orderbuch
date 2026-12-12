@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0005: Dividenden und Gesamtrendite</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; background: #f4f4f4; }
+  h1 { font-size: 1.3rem; }
+  .screen { background: #fff; border: 1px solid #bbb; border-radius: 6px; padding: 1rem 1.25rem; margin: 0 0 2rem; max-width: 1000px; }
+  .screen > .label { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #777; margin-bottom: .5rem; }
+  nav { border-bottom: 1px solid #ddd; padding-bottom: .5rem; margin-bottom: 1rem; }
+  nav span { margin-right: 1.25rem; text-decoration: underline; color: #1a4fa0; }
+  nav b { margin-right: 1.25rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  th, td { border-bottom: 1px solid #e3e3e3; padding: .35rem .45rem; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #fafafa; }
+  tr.sum td { font-weight: bold; border-top: 2px solid #999; }
+  .pos { color: #1b7a2b; } .neg { color: #b3261e; }
+  .btn { display: inline-block; border: 1px solid #1a4fa0; color: #1a4fa0; border-radius: 4px; padding: .3rem .8rem; margin: .5rem .5rem 0 0; }
+  .btn.primary { background: #1a4fa0; color: #fff; }
+  .link { text-decoration: underline; color: #1a4fa0; margin-left: .5rem; }
+  .link.danger { color: #b3261e; }
+  form .row { display: grid; grid-template-columns: 11rem 1fr; gap: .5rem; align-items: center; margin: .4rem 0; }
+  .field { border: 1px solid #999; border-radius: 3px; padding: .25rem .4rem; min-height: 1.2rem; background: #fff; }
+  .field.err { border-color: #b3261e; background: #fdf0ef; }
+  .msg { grid-column: 2; color: #b3261e; font-size: .85rem; margin-top: -.25rem; }
+  .note { color: #666; font-size: .85rem; }
+  .tag { font-size: .75rem; border: 1px solid #999; border-radius: 3px; padding: 0 .3rem; color: #555; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem 1.5rem; margin: .75rem 0 1rem; font-size: .95rem; }
+  .facts div span { display: block; color: #777; font-size: .75rem; }
+</style>
+</head>
+<body>
+<h1>Wireframe ext-0005: Dividenden und Gesamtrendite</h1>
+<p class="note">Statische Skizze. Die Zahlen stammen aus den Akzeptanzkriterien; Kauforders und Verkäufe der Position wie in ext-0004, hier weggelassen.</p>
+
+<!-- 1 Position mit Dividenden -->
+<div class="screen">
+  <div class="label">1 · Position mit Dividenden und Gesamtrendite, AC-1 und AC-3</div>
+  <nav><span>Depot</span><span>Kauf erfassen</span></nav>
+  <h2 style="font-size:1.1rem;margin:.25rem 0">Welt-ETF <span class="tag">ETF</span> <span class="note">IE00B4L5Y983</span></h2>
+  <div class="facts">
+    <div><span>Stück</span>3</div>
+    <div><span>Unrealisierter Gewinn</span><span class="pos">29,40 € · 8,15 %</span></div>
+    <div><span>Realisierter Gewinn</span><span class="pos">436,60 €</span></div>
+    <div><span>Dividenden</span><span class="pos">10,60 €</span></div>
+    <div><span>Einstand aller Käufe</span>1.602,00 €</div>
+    <div><span>Gesamtgewinn</span><b class="pos">476,60 € · 29,75 %</b></div>
+  </div>
+  <span class="btn">Verkauf erfassen</span><span class="btn">Dividende erfassen</span>
+
+  <h3 style="font-size:1rem">Dividenden</h3>
+  <table>
+    <tr><th>Datum</th><th>Betrag netto (€)</th><th>Notiz</th><th></th></tr>
+    <tr><td>15.12.2025</td><td>2,10</td><td></td><td><span class="link">Bearbeiten</span><span class="link danger">Löschen</span></td></tr>
+    <tr><td>15.06.2025</td><td>8,50</td><td>Halbjahr</td><td><span class="link">Bearbeiten</span><span class="link danger">Löschen</span></td></tr>
+  </table>
+  <p class="note">Neueste oben. Ohne Dividenden steht dort „Noch keine Dividenden erfasst.“ „Löschen“ fragt nach: „Dividende vom 15.06.2025 über 8,50 € löschen?“</p>
+</div>
+
+<!-- 2 Dividende erfassen / bearbeiten -->
+<div class="screen">
+  <div class="label">2 · Dividende erfassen oder bearbeiten, AC-1 und AC-4</div>
+  <nav><span>Depot</span><span>Kauf erfassen</span></nav>
+  <h2 style="font-size:1.1rem;margin:.25rem 0">Dividende Welt-ETF</h2>
+  <form>
+    <div class="row"><label>Datum *</label><div class="field">15.12.2025</div></div>
+    <div class="row"><label>Betrag netto (€) *</label><div class="field">3,10</div></div>
+    <div class="row"><label>Notiz</label><div class="field">&nbsp;</div></div>
+    <span class="btn primary">Speichern</span><span class="btn">Abbrechen</span>
+  </form>
+  <p class="note">Beim Bearbeiten mit den gespeicherten Werten gefüllt; nach dem Speichern zurück zur Position.</p>
+</div>
+
+<!-- 2b Fehler -->
+<div class="screen">
+  <div class="label">2b · Dividende, Fehlerzustand, AC-2</div>
+  <p class="neg">Die Dividende wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
+  <form>
+    <div class="row"><label>Datum *</label><div class="field err">01.01.2030</div></div>
+    <div class="msg">Das Datum darf nicht in der Zukunft liegen.</div>
+    <div class="row"><label>Betrag netto (€) *</label><div class="field err">0</div></div>
+    <div class="msg">Der Betrag muss größer als 0 sein.</div>
+    <span class="btn primary">Speichern</span><span class="btn">Abbrechen</span>
+  </form>
+</div>
+
+<!-- 3 Depot -->
+<div class="screen">
+  <div class="label">3 · Depotübersicht mit Dividenden und Gesamt, AC-6</div>
+  <nav><b>Depot</b><span>Kauf erfassen</span></nav>
+  <table>
+    <tr><th>Wertpapier</th><th>Stück</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Realisiert (€)</th><th>Dividenden (€)</th><th>Gesamt (€)</th><th>Gesamt (%)</th></tr>
+    <tr><td><span class="link" style="margin:0">Beispiel-Aktie</span> <span class="tag">Aktie</span></td><td>20</td><td>1.000,00</td><td>900,00</td><td class="neg">−100,00</td><td class="neg">−10,00</td><td>0,00</td><td>0,00</td><td class="neg">−100,00</td><td class="neg">−10,00</td></tr>
+    <tr><td><span class="link" style="margin:0">Welt-ETF</span> <span class="tag">ETF</span></td><td>3</td><td>360,60</td><td>390,00</td><td class="pos">29,40</td><td class="pos">8,15</td><td class="pos">436,60</td><td class="pos">10,60</td><td class="pos">476,60</td><td class="pos">29,75</td></tr>
+    <tr class="sum"><td>Summe</td><td></td><td>1.360,60</td><td>1.290,00</td><td class="neg">−70,60</td><td class="neg">−5,19</td><td class="pos">436,60</td><td class="pos">10,60</td><td class="pos">376,60</td><td class="pos">14,47</td></tr>
+  </table>
+  <p class="note">Spalte „Aktueller Kurs“ und Schalter für geschlossene Positionen wie in ext-0004, hier weggelassen. Gesamt (%) = Gesamt (€) / Einstand aller Käufe (Beispiel-Aktie 1.000,00, Welt-ETF 1.602,00); die Summe 376,60 / 2.602,00.</p>
+</div>
+
+</body>
+</html>
