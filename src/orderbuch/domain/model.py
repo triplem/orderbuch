@@ -9,6 +9,10 @@ class SecurityType(StrEnum):
     AKTIE = "AKTIE"
 
 
+class TradeKind(StrEnum):
+    BUY = "BUY"
+
+
 class PriceOrigin(StrEnum):
     MANUELL = "MANUELL"
     ORDER = "ORDER"
@@ -23,9 +27,10 @@ class Security:
 
 
 @dataclass(frozen=True)
-class Purchase:
+class Trade:
     id: int | None
     security_id: int
+    kind: TradeKind
     date: date
     quantity: int
     price: Decimal

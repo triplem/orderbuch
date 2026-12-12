@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from orderbuch.domain.model import ManualPrice, Purchase, PurchaseForm, Security
+from orderbuch.domain.model import ManualPrice, PurchaseForm, Security, Trade
 from orderbuch.domain.ports import Clock, UnitOfWork
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
@@ -42,12 +42,12 @@ class Orderbook:
             else:
                 return [FieldError("security_id", UNKNOWN_SECURITY)]
             assert security.id is not None  # noqa: S101 - a stored security always has an id
-            uow.purchases.add(replace(purchase, security_id=security.id))
+            uow.trades.add(replace(purchase, security_id=security.id))
             return security.id
 
-    def purchase(self, purchase_id: int) -> Purchase | None:
+    def purchase(self, purchase_id: int) -> Trade | None:
         with self._uow_factory() as uow:
-            return uow.purchases.get(purchase_id)
+            return uow.trades.get(purchase_id)
 
     def correct_purchase(
         self, purchase_id: int, form: PurchaseForm
@@ -60,21 +60,21 @@ class Orderbook:
         if isinstance(result, list):
             return result
         with self._uow_factory() as uow:
-            if uow.purchases.get(purchase_id) is None:
+            if uow.trades.get(purchase_id) is None:
                 return None
             if uow.securities.get(result.security_id) is None:
                 return [FieldError("security_id", UNKNOWN_SECURITY)]
-            uow.purchases.update(result)
+            uow.trades.update(result)
         return result.security_id
 
     def delete_purchase(self, purchase_id: int) -> DeleteResult | None:
         """Delete a purchase; None means it is unknown."""
         with self._uow_factory() as uow:
-            purchase = uow.purchases.get(purchase_id)
+            purchase = uow.trades.get(purchase_id)
             if purchase is None:
                 return None
-            uow.purchases.delete(purchase_id)
-            remaining = len(uow.purchases.for_security(purchase.security_id))
+            uow.trades.delete(purchase_id)
+            remaining = len(uow.trades.for_security(purchase.security_id))
         return DeleteResult(purchase.security_id, remaining)
 
     def security(self, security_id: int) -> Security | None:
@@ -122,17 +122,17 @@ class Orderbook:
             security = uow.securities.get(security_id)
             if security is None:
                 return None
-            purchases = uow.purchases.for_security(security_id)
+            trades = uow.trades.for_security(security_id)
             manual = uow.prices.for_security(security_id)
         # A security without purchases holds nothing, and value_position cannot value it.
-        if not purchases:
+        if not trades:
             return None
-        return value_position(security, purchases, manual)
+        return value_position(security, trades, manual)
 
     def depot(self) -> DepotValue:
         with self._uow_factory() as uow:
             holdings = [
-                (s, uow.purchases.for_security(s.id), uow.prices.for_security(s.id))
+                (s, uow.trades.for_security(s.id), uow.prices.for_security(s.id))
                 for s in uow.securities.all()
                 if s.id is not None
             ]

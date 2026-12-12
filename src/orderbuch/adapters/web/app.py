@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import Purchase, PurchaseForm, Security
+from orderbuch.domain.model import PurchaseForm, Security, Trade
 from orderbuch.domain.validation import FieldError
 
 _HERE = Path(__file__).parent
@@ -107,7 +107,7 @@ def _form_amount(value: Decimal) -> str:
     return f"{value:f}".replace(".", ",")
 
 
-def _edit_form(p: Purchase) -> PurchaseForm:
+def _edit_form(p: Trade) -> PurchaseForm:
     return PurchaseForm(
         security_id=str(p.security_id),
         name="",
@@ -122,7 +122,7 @@ def _edit_form(p: Purchase) -> PurchaseForm:
     )
 
 
-def _stored_purchase(request: Request, purchase_id: int) -> Purchase:
+def _stored_purchase(request: Request, purchase_id: int) -> Trade:
     purchase = _orderbook(request).purchase(purchase_id)
     if purchase is None:
         raise HTTPException(status_code=404, detail="Order nicht gefunden")
@@ -130,7 +130,7 @@ def _stored_purchase(request: Request, purchase_id: int) -> Purchase:
 
 
 def _order_response(
-    request: Request, purchase: Purchase, form: PurchaseForm, errors: list[FieldError] | None = None
+    request: Request, purchase: Trade, form: PurchaseForm, errors: list[FieldError] | None = None
 ) -> HTMLResponse:
     """The whole page, or only the form when htmx swaps it in place."""
     template = "_order_form.html" if _is_htmx(request) else "order_edit.html"
