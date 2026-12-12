@@ -1,16 +1,19 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from orderbuch.domain.model import ManualPrice, PurchaseForm, Security, Trade
+from orderbuch.domain.fifo import Uncovered, allocate_fifo
+from orderbuch.domain.model import ManualPrice, PurchaseForm, SaleForm, Security, Trade
 from orderbuch.domain.ports import Clock, UnitOfWork
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
     UNKNOWN_SECURITY,
     FieldError,
     normalize_isin,
+    uncovered_error,
     validate_price,
     validate_purchase,
     validate_purchase_edit,
+    validate_sale,
     validate_security,
 )
 from orderbuch.domain.valuation import DepotValue, PositionValue, value_depot, value_position
@@ -44,6 +47,20 @@ class Orderbook:
             assert security.id is not None  # noqa: S101 - a stored security always has an id
             uow.trades.add(replace(purchase, security_id=security.id))
             return security.id
+
+    def record_sale(self, security_id: int, form: SaleForm) -> list[FieldError] | None:
+        """Store a sale the stock covers; an empty list means stored, None an unknown security."""
+        result = validate_sale(form, security_id, self._clock.today())
+        with self._uow_factory() as uow:
+            if uow.securities.get(security_id) is None:
+                return None
+            if isinstance(result, list):
+                return result
+            allocation = allocate_fifo([*uow.trades.for_security(security_id), result])
+            if isinstance(allocation, Uncovered):
+                return [uncovered_error(allocation, result)]
+            uow.trades.add(result)
+        return []
 
     def purchase(self, purchase_id: int) -> Trade | None:
         with self._uow_factory() as uow:

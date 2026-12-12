@@ -2,8 +2,9 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from conftest import FormFactory
+from conftest import FormFactory, SaleFormFactory
 
+from orderbuch.domain.fifo import Uncovered
 from orderbuch.domain.model import Security, SecurityType, Trade, TradeKind
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
@@ -11,9 +12,11 @@ from orderbuch.domain.validation import (
     is_valid_isin,
     parse_decimal,
     parse_quantity,
+    uncovered_error,
     validate_price,
     validate_purchase,
     validate_purchase_edit,
+    validate_sale,
     validate_security,
 )
 
@@ -311,4 +314,91 @@ def test_every_invalid_security_field_is_reported_at_once() -> None:
 def test_duplicate_isin_message_names_the_other_security() -> None:
     assert DUPLICATE_ISIN.format(name="Beispiel-Aktie") == (
         "Diese ISIN gehört schon zu „Beispiel-Aktie“."
+    )
+
+
+def test_valid_sale_is_a_sell_of_the_security(sale_form: SaleFormFactory, today: date) -> None:
+    assert validate_sale(sale_form(), 7, today) == Trade(
+        None,
+        7,
+        TradeKind.SELL,
+        date(2025, 10, 1),
+        12,
+        Decimal("140.00"),
+        Decimal("2.00"),
+        "Xetra",
+        "Teilverkauf",
+    )
+
+
+def test_sale_without_costs_venue_and_note_is_valid(
+    sale_form: SaleFormFactory, today: date
+) -> None:
+    sale = validate_sale(sale_form(date="01.10.2025", costs="", venue=" ", note=""), 7, today)
+
+    assert isinstance(sale, Trade)
+    assert sale.date == date(2025, 10, 1)
+    assert (sale.costs, sale.venue, sale.note) == (Decimal(0), None, None)
+
+
+@pytest.mark.parametrize(
+    ("field", "text", "message"),
+    [
+        ("date", "2026-12-09", "Das Datum darf nicht in der Zukunft liegen."),
+        ("date", "", "Bitte ein gültiges Datum angeben."),
+        ("quantity", "1,5", "Nur ganze Stück sind erlaubt."),
+        ("quantity", "0", "Die Stückzahl muss größer als 0 sein."),
+        ("quantity", "-3", "Die Stückzahl muss größer als 0 sein."),
+        ("price", "0", "Der Verkaufskurs muss größer als 0 sein."),
+        ("price", "-140", "Der Verkaufskurs muss größer als 0 sein."),
+        ("price", "", "Bitte einen Verkaufskurs angeben."),
+        ("price", "abc", "Bitte einen Betrag angeben, etwa 100,00."),
+        ("costs", "\N{MINUS SIGN}1,00", "Die Kosten dürfen nicht negativ sein."),
+    ],
+)
+def test_invalid_sale_field_is_named_with_its_reason(
+    sale_form: SaleFormFactory, today: date, field: str, text: str, message: str
+) -> None:
+    assert validate_sale(sale_form(**{field: text}), 7, today) == [FieldError(field, message)]
+
+
+def test_every_invalid_sale_field_is_reported_at_once(
+    sale_form: SaleFormFactory, today: date
+) -> None:
+    errors = validate_sale(
+        sale_form(date="01.01.2030", quantity="0", price="0", costs="-1"), 7, today
+    )
+
+    assert isinstance(errors, list)
+    assert {e.field for e in errors} == {"date", "quantity", "price", "costs"}
+
+
+def _sale(day: date, quantity: int, id_: int | None) -> Trade:
+    return Trade(id_, 1, TradeKind.SELL, day, quantity, Decimal(140), Decimal(0), None, None)
+
+
+def test_uncovered_new_sale_names_the_stock_on_its_date() -> None:
+    new_sale = _sale(date(2025, 3, 1), 12, None)
+
+    assert uncovered_error(Uncovered(new_sale, 10), new_sale) == FieldError(
+        "quantity", "Am 01.03.2025 sind nur 10 Stück im Bestand."
+    )
+
+
+def test_uncovered_later_sale_is_named_with_date_and_quantity() -> None:
+    new_sale = _sale(date(2025, 9, 1), 5, None)
+    later = _sale(date(2025, 10, 1), 12, 3)
+
+    assert uncovered_error(Uncovered(later, 10), new_sale) == FieldError(
+        "quantity", "Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt."
+    )
+
+
+def test_uncovered_sale_without_a_new_sale_names_the_sale() -> None:
+    later = _sale(date(2025, 10, 1), 12, 3)
+
+    error = uncovered_error(Uncovered(later, 3), None)
+
+    assert (
+        error.message == "Danach wäre der Verkauf vom 01.10.2025 über 12 Stück nicht mehr gedeckt."
     )

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -11,7 +12,7 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import PurchaseForm, Security, Trade
+from orderbuch.domain.model import PurchaseForm, SaleForm, Security, Trade
 from orderbuch.domain.validation import FieldError
 
 _HERE = Path(__file__).parent
@@ -21,9 +22,14 @@ def _german_date(value: date) -> str:
     return value.strftime("%d.%m.%Y")
 
 
+def _or_dash(fmt: Callable[[Decimal], str]) -> Callable[[Decimal | None], str]:
+    """A value that does not exist, such as the gain in percent of nothing open, shows as a dash."""
+    return lambda value: "\N{EN DASH}" if value is None else fmt(value)
+
+
 _TEMPLATES = Jinja2Templates(directory=_HERE / "templates")
-_TEMPLATES.env.filters["eur"] = eur
-_TEMPLATES.env.filters["pct"] = pct
+_TEMPLATES.env.filters["eur"] = _or_dash(eur)
+_TEMPLATES.env.filters["pct"] = _or_dash(pct)
 _TEMPLATES.env.filters["german_date"] = _german_date
 
 _EMPTY_FORM = PurchaseForm("", "", "ETF", "", "", "", "", "", "", "")
@@ -221,6 +227,49 @@ def order_delete_post(request: Request, purchase_id: int) -> Response:
     if result.remaining == 0:
         return _redirect(request, "/")
     return _redirect(request, f"/positions/{result.security_id}")
+
+
+class SaleFields(BaseModel):
+    date: str = ""
+    quantity: str = ""
+    price: str = ""
+    costs: str = ""
+    venue: str = ""
+    note: str = ""
+
+
+def _sale_response(
+    request: Request, security_id: int, form: SaleForm, errors: list[FieldError] | None = None
+) -> HTMLResponse:
+    """The whole page, or only the form when htmx swaps it in place."""
+    position = _orderbook(request).position(security_id)
+    if position is None:
+        raise HTTPException(status_code=404, detail="Position nicht gefunden")
+    template = "_sale_form.html" if _is_htmx(request) else "sale_new.html"
+    context = {
+        "position": position,
+        "form": form,
+        "errors": {e.field: e.message for e in errors or []},
+    }
+    return _TEMPLATES.TemplateResponse(request, template, context)
+
+
+@router.get("/positions/{security_id}/sales/new")
+def sale_page(request: Request, security_id: int) -> HTMLResponse:
+    return _sale_response(request, security_id, SaleForm("", "", "", "", "", ""))
+
+
+@router.post("/positions/{security_id}/sales")
+def sale_post(
+    request: Request, security_id: int, fields: Annotated[SaleFields, Form()]
+) -> Response:
+    form = SaleForm(**fields.model_dump())
+    errors = _orderbook(request).record_sale(security_id, form)
+    if errors is None:
+        raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
+    if errors:
+        return _sale_response(request, security_id, form, errors)
+    return _redirect(request, f"/positions/{security_id}")
 
 
 class PriceFields(BaseModel):

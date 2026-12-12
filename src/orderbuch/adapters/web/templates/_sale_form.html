@@ -1,0 +1,15 @@
+{% from "_field.html" import field %}
+{% set sales_url = "/positions/%d/sales"|format(position.security.id) %}
+<form id="sale-form" method="post" action="{{ sales_url }}" hx-post="{{ sales_url }}" hx-target="this" hx-swap="outerHTML">
+  {% if errors %}
+  <p class="neg">Der Verkauf wurde nicht gespeichert. Bitte die markierten Felder prüfen.</p>
+  {% endif %}
+  {{ field("date", "Datum *", errors, form.date, type="date") }}
+  {{ field("quantity", "Stück *", errors, form.quantity, attrs='inputmode="numeric" placeholder="ganze Zahl"') }}
+  {{ field("price", "Verkaufskurs (€) *", errors, form.price, attrs='inputmode="decimal"') }}
+  {{ field("costs", "Kosten (€)", errors, form.costs, attrs='inputmode="decimal" placeholder="0,00"') }}
+  {{ field("venue", "Handelsplatz", errors, form.venue) }}
+  {{ field("note", "Notiz", errors, form.note) }}
+  <button type="submit">Speichern</button>
+  <a href="/positions/{{ position.security.id }}">Abbrechen</a>
+</form>
