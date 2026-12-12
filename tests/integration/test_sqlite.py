@@ -5,16 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
-from orderbuch.domain.model import ManualPrice, Purchase, Security, SecurityType
+from orderbuch.adapters.sqlite import OutdatedDataFile, SqliteUnitOfWork, open_database
+from orderbuch.domain.model import ManualPrice, Security, SecurityType, Trade, TradeKind
 
 WELT_ETF = Security(None, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
 
 
-def _purchase(security_id: int) -> Purchase:
-    return Purchase(
+def _purchase(security_id: int) -> Trade:
+    return Trade(
         None,
         security_id,
+        TradeKind.BUY,
         date(2025, 2, 1),
         10,
         Decimal("100.10"),
@@ -30,7 +31,7 @@ def test_security_and_purchase_survive_reopening(tmp_path: Path) -> None:
     with SqliteUnitOfWork(conn) as uow:
         security = uow.securities.add(WELT_ETF)
         assert security.id is not None
-        purchase = uow.purchases.add(_purchase(security.id))
+        purchase = uow.trades.add(_purchase(security.id))
     conn.close()
 
     conn = open_database(path)
@@ -38,7 +39,7 @@ def test_security_and_purchase_survive_reopening(tmp_path: Path) -> None:
         assert uow.securities.all() == [security]
         assert uow.securities.get(security.id) == security
         assert uow.securities.by_isin("IE00B4L5Y983") == security
-        [read] = uow.purchases.for_security(security.id)
+        [read] = uow.trades.for_security(security.id)
     conn.close()
 
     assert read == purchase
@@ -47,8 +48,94 @@ def test_security_and_purchase_survive_reopening(tmp_path: Path) -> None:
     assert str(read.costs) == "0.995"
 
 
-def test_schema_has_user_version_1(connection: sqlite3.Connection) -> None:
-    assert connection.execute("PRAGMA user_version").fetchone() == (1,)
+def test_schema_has_user_version_2(connection: sqlite3.Connection) -> None:
+    assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+
+
+def _file_of_version(path: Path, version: int) -> None:
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE trade (id INTEGER PRIMARY KEY, kind TEXT CHECK (kind IN ('KAUF')))")
+    conn.execute(f"PRAGMA user_version = {version}")
+    conn.commit()
+    conn.close()
+
+
+@pytest.mark.parametrize("version", [1, 3])
+def test_file_of_another_version_is_rejected_and_left_unchanged(
+    tmp_path: Path, version: int
+) -> None:
+    path = tmp_path / "alt.db"
+    _file_of_version(path, version)
+
+    with pytest.raises(OutdatedDataFile):
+        open_database(path)
+
+    conn = sqlite3.connect(path)
+    assert conn.execute("PRAGMA user_version").fetchone() == (version,)
+    assert conn.execute("SELECT name FROM sqlite_master").fetchall() == [("trade",)]
+    conn.close()
+
+
+def test_schema_takes_the_english_values(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        "INSERT INTO security (id, isin, name, type) VALUES"
+        " (1, 'IE00B4L5Y983', 'Welt-ETF', 'ETF'), (2, 'DE0007164600', 'Beispiel-Aktie', 'STOCK')"
+    )
+    connection.execute(
+        "INSERT INTO trade (security_id, kind, date, quantity, price, costs) VALUES"
+        " (1, 'BUY', '2025-02-01', 10, '100', '1'), (1, 'SELL', '2025-10-01', 2, '140', '2')"
+    )
+    connection.execute(
+        "INSERT INTO price (security_id, date, price, source)"
+        " VALUES (1, '2026-12-05', '130', 'MANUAL')"
+    )
+
+    kinds = connection.execute("SELECT kind FROM trade ORDER BY id").fetchall()
+    assert kinds == [("BUY",), ("SELL",)]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO security (isin, name, type) VALUES ('DE0007164600', 'Aktie', 'AKTIE')",
+        "INSERT INTO trade (security_id, kind, date, quantity, price, costs)"
+        " VALUES (1, 'KAUF', '2025-02-01', 10, '100', '1')",
+        "INSERT INTO price (security_id, date, price, source)"
+        " VALUES (1, '2026-12-05', '130', 'MANUELL')",
+    ],
+)
+def test_schema_rejects_the_german_values(connection: sqlite3.Connection, statement: str) -> None:
+    connection.execute(
+        "INSERT INTO security (id, isin, name, type) VALUES (1, 'IE00B4L5Y983', 'Welt-ETF', 'ETF')"
+    )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(statement)
+
+
+def test_trades_are_read_with_their_kind(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        buy = uow.trades.add(_purchase(security.id))
+        sell = uow.trades.add(
+            Trade(
+                None,
+                security.id,
+                TradeKind.SELL,
+                date(2025, 10, 1),
+                2,
+                Decimal("140.00"),
+                Decimal("2.00"),
+                None,
+                None,
+            )
+        )
+
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.trades.for_security(security.id) == [buy, sell]
+        assert sell.id is not None
+        assert uow.trades.get(sell.id) == sell
 
 
 def test_duplicate_isin_is_rejected(connection: sqlite3.Connection) -> None:
@@ -77,20 +164,30 @@ def test_unknown_security_reads_as_none(connection: sqlite3.Connection) -> None:
     with SqliteUnitOfWork(connection) as uow:
         assert uow.securities.get(1) is None
         assert uow.securities.by_isin("IE00B4L5Y983") is None
-        assert uow.purchases.for_security(1) == []
+        assert uow.trades.for_security(1) == []
 
 
 def test_purchases_are_read_in_date_order(connection: sqlite3.Connection) -> None:
     with SqliteUnitOfWork(connection) as uow:
         security = uow.securities.add(WELT_ETF)
         assert security.id is not None
-        later = uow.purchases.add(
-            Purchase(None, security.id, date(2025, 8, 1), 5, Decimal(120), Decimal(1), None, None)
+        later = uow.trades.add(
+            Trade(
+                None,
+                security.id,
+                TradeKind.BUY,
+                date(2025, 8, 1),
+                5,
+                Decimal(120),
+                Decimal(1),
+                None,
+                None,
+            )
         )
-        earlier = uow.purchases.add(_purchase(security.id))
+        earlier = uow.trades.add(_purchase(security.id))
 
     with SqliteUnitOfWork(connection) as uow:
-        assert uow.purchases.for_security(security.id) == [earlier, later]
+        assert uow.trades.for_security(security.id) == [earlier, later]
 
 
 def test_second_manual_price_of_a_day_replaces_the_first_and_survives_reopening(
@@ -120,7 +217,7 @@ def test_second_manual_price_of_a_day_replaces_the_first_and_survives_reopening(
 def test_manual_prices_are_kept_per_day_and_security(connection: sqlite3.Connection) -> None:
     with SqliteUnitOfWork(connection) as uow:
         first = uow.securities.add(WELT_ETF)
-        other = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.AKTIE))
+        other = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.STOCK))
         assert first.id is not None
         assert other.id is not None
         later = ManualPrice(first.id, date(2026, 12, 5), Decimal(130))
@@ -151,12 +248,12 @@ def test_purchase_is_read_by_id_and_unknown_id_is_none(connection: sqlite3.Conne
     with SqliteUnitOfWork(connection) as uow:
         security = uow.securities.add(WELT_ETF)
         assert security.id is not None
-        purchase = uow.purchases.add(_purchase(security.id))
+        purchase = uow.trades.add(_purchase(security.id))
         assert purchase.id is not None
 
     with SqliteUnitOfWork(connection) as uow:
-        assert uow.purchases.get(purchase.id) == purchase
-        assert uow.purchases.get(99) is None
+        assert uow.trades.get(purchase.id) == purchase
+        assert uow.trades.get(99) is None
 
 
 def test_updated_purchase_survives_reopening(tmp_path: Path) -> None:
@@ -164,24 +261,32 @@ def test_updated_purchase_survives_reopening(tmp_path: Path) -> None:
     conn = open_database(path)
     with SqliteUnitOfWork(conn) as uow:
         first = uow.securities.add(WELT_ETF)
-        other = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.AKTIE))
+        other = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.STOCK))
         assert first.id is not None
         assert other.id is not None
-        purchase = uow.purchases.add(_purchase(first.id))
-        untouched = uow.purchases.add(_purchase(first.id))
+        purchase = uow.trades.add(_purchase(first.id))
+        untouched = uow.trades.add(_purchase(first.id))
         assert purchase.id is not None
-    corrected = Purchase(
-        purchase.id, other.id, date(2025, 3, 3), 6, Decimal("99.995"), Decimal(0), None, "neu"
+    corrected = Trade(
+        purchase.id,
+        other.id,
+        TradeKind.BUY,
+        date(2025, 3, 3),
+        6,
+        Decimal("99.995"),
+        Decimal(0),
+        None,
+        "neu",
     )
     with SqliteUnitOfWork(conn) as uow:
-        uow.purchases.update(corrected)
+        uow.trades.update(corrected)
     conn.close()
 
     conn = open_database(path)
     with SqliteUnitOfWork(conn) as uow:
-        read = uow.purchases.get(purchase.id)
-        of_first = uow.purchases.for_security(first.id)
-        of_other = uow.purchases.for_security(other.id)
+        read = uow.trades.get(purchase.id)
+        of_first = uow.trades.for_security(first.id)
+        of_other = uow.trades.for_security(other.id)
     conn.close()
 
     assert read == corrected
@@ -196,10 +301,10 @@ def test_updated_security_survives_reopening_with_its_purchases(tmp_path: Path) 
     conn = open_database(path)
     with SqliteUnitOfWork(conn) as uow:
         security = uow.securities.add(WELT_ETF)
-        untouched = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.AKTIE))
+        untouched = uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.STOCK))
         assert security.id is not None
-        purchase = uow.purchases.add(_purchase(security.id))
-    corrected = Security(security.id, "US0378331005", "Beispiel-Aktie", SecurityType.AKTIE)
+        purchase = uow.trades.add(_purchase(security.id))
+    corrected = Security(security.id, "US0378331005", "Beispiel-Aktie", SecurityType.STOCK)
     with SqliteUnitOfWork(conn) as uow:
         uow.securities.update(corrected)
     conn.close()
@@ -210,7 +315,7 @@ def test_updated_security_survives_reopening_with_its_purchases(tmp_path: Path) 
         by_isin = uow.securities.by_isin("US0378331005")
         old_isin = uow.securities.by_isin("IE00B4L5Y983")
         others = uow.securities.all()
-        purchases = uow.purchases.for_security(security.id)
+        purchases = uow.trades.for_security(security.id)
     conn.close()
 
     assert read == corrected
@@ -226,19 +331,19 @@ def test_deleted_purchase_stays_deleted_and_keeps_security_and_prices(tmp_path: 
     with SqliteUnitOfWork(conn) as uow:
         security = uow.securities.add(WELT_ETF)
         assert security.id is not None
-        deleted = uow.purchases.add(_purchase(security.id))
-        kept = uow.purchases.add(_purchase(security.id))
+        deleted = uow.trades.add(_purchase(security.id))
+        kept = uow.trades.add(_purchase(security.id))
         assert deleted.id is not None
         price = ManualPrice(security.id, date(2026, 12, 5), Decimal("130.00"))
         uow.prices.upsert_manual(price)
     with SqliteUnitOfWork(conn) as uow:
-        uow.purchases.delete(deleted.id)
+        uow.trades.delete(deleted.id)
     conn.close()
 
     conn = open_database(path)
     with SqliteUnitOfWork(conn) as uow:
-        read = uow.purchases.get(deleted.id)
-        purchases = uow.purchases.for_security(security.id)
+        read = uow.trades.get(deleted.id)
+        purchases = uow.trades.for_security(security.id)
         securities = uow.securities.all()
         prices = uow.prices.for_security(security.id)
     conn.close()
@@ -253,13 +358,13 @@ def test_deleting_the_last_purchase_keeps_the_security(connection: sqlite3.Conne
     with SqliteUnitOfWork(connection) as uow:
         security = uow.securities.add(WELT_ETF)
         assert security.id is not None
-        purchase = uow.purchases.add(_purchase(security.id))
+        purchase = uow.trades.add(_purchase(security.id))
         assert purchase.id is not None
 
     with SqliteUnitOfWork(connection) as uow:
-        uow.purchases.delete(purchase.id)
-        uow.purchases.delete(99)
+        uow.trades.delete(purchase.id)
+        uow.trades.delete(99)
 
     with SqliteUnitOfWork(connection) as uow:
-        assert uow.purchases.for_security(security.id) == []
+        assert uow.trades.for_security(security.id) == []
         assert uow.securities.get(security.id) == security

@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 from conftest import FormFactory
 
-from orderbuch.domain.model import Purchase, Security, SecurityType
+from orderbuch.domain.model import Security, SecurityType, Trade, TradeKind
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
     FieldError,
@@ -90,15 +90,15 @@ def test_valid_purchase_of_known_security_ignores_the_new_security_fields(
 
     assert errors == []
     assert security is None
-    assert purchase == Purchase(
-        None, 7, date(2025, 2, 1), 10, Decimal("100.00"), Decimal(0), None, None
+    assert purchase == Trade(
+        None, 7, TradeKind.BUY, date(2025, 2, 1), 10, Decimal("100.00"), Decimal(0), None, None
     )
 
 
 def test_german_date_and_lower_case_isin_are_accepted(
     purchase_form: FormFactory, today: date
 ) -> None:
-    form = purchase_form(date="01.02.2025", isin=" ie00b4l5y983 ", type="AKTIE")
+    form = purchase_form(date="01.02.2025", isin=" ie00b4l5y983 ", type="STOCK")
     purchase, security, errors = validate_purchase(form, today)
 
     assert errors == []
@@ -106,7 +106,7 @@ def test_german_date_and_lower_case_isin_are_accepted(
     assert purchase.date == date(2025, 2, 1)
     assert security is not None
     assert security.isin == "IE00B4L5Y983"
-    assert security.type is SecurityType.AKTIE
+    assert security.type is SecurityType.STOCK
 
 
 def test_today_is_not_in_the_future(purchase_form: FormFactory, today: date) -> None:
@@ -215,8 +215,8 @@ ORDER_2_EDIT = {
 def test_corrected_order_2_is_accepted_with_its_id(purchase_form: FormFactory, today: date) -> None:
     result = validate_purchase_edit(purchase_form(**ORDER_2_EDIT), 2, today)
 
-    assert result == Purchase(
-        2, 1, date(2025, 8, 1), 6, Decimal("120.00"), Decimal("1.00"), "Xetra", None
+    assert result == Trade(
+        2, 1, TradeKind.BUY, date(2025, 8, 1), 6, Decimal("120.00"), Decimal("1.00"), "Xetra", None
     )
 
 
@@ -230,7 +230,7 @@ def test_edit_requires_a_known_security(purchase_form: FormFactory, today: date,
 def test_edit_ignores_invalid_new_security_fields(purchase_form: FormFactory, today: date) -> None:
     form = purchase_form(**ORDER_2_EDIT, name="", type="", isin="IE00B4L5Y98X")
 
-    assert isinstance(validate_purchase_edit(form, 2, today), Purchase)
+    assert isinstance(validate_purchase_edit(form, 2, today), Trade)
 
 
 @pytest.mark.parametrize(
@@ -268,8 +268,8 @@ def test_valid_security_keeps_its_id_and_reads_the_isin_in_capitals() -> None:
 
 
 def test_valid_new_security_has_no_id() -> None:
-    assert validate_security("Bank", "AKTIE", "DE0005140008", None) == Security(
-        None, "DE0005140008", "Bank", SecurityType.AKTIE
+    assert validate_security("Bank", "STOCK", "DE0005140008", None) == Security(
+        None, "DE0005140008", "Bank", SecurityType.STOCK
     )
 
 

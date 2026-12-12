@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from test_depot import AKTIE_FIELDS
+from test_depot import STOCK_FIELDS
 from test_position import _page_with_both_orders, _rows, _text
 from test_prices import AT_130
 
@@ -52,7 +52,7 @@ def test_delete_with_htmx_redirects_to_the_position(client: TestClient) -> None:
 
 def _delete_the_only_order(client: TestClient, *, htmx: bool) -> str:
     _page_with_both_orders(client)
-    assert client.post("/purchases", data=AKTIE_FIELDS).status_code == 303
+    assert client.post("/purchases", data=STOCK_FIELDS).status_code == 303
     return _delete(client, 3, htmx=htmx)
 
 
