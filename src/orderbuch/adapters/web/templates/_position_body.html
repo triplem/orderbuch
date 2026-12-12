@@ -9,19 +9,32 @@
   <div><span>Aktueller Kurs</span>{{ price.price|eur }} € · {{ price.date|german_date }} · <span class="tag">{{ "manuell" if price.origin == "MANUAL" else "Order" }}</span></div>
   <div><span>Einstand</span>{{ position.cost|eur }} €</div>
   <div><span>Marktwert</span>{{ position.market|eur }} €</div>
-  <div><span>Gewinn</span><b class="{{ gain_class(position.gain) }}">{{ position.gain|eur }} € · {{ position.gain_pct|pct }} %</b></div>
+  <div><span>Unrealisierter Gewinn</span><b class="{{ gain_class(position.gain) }}">{{ position.gain|eur }} € · {{ position.gain_pct|pct }} %</b></div>
+  <div><span>Realisierter Gewinn</span><b class="{{ gain_class(position.realized) }}">{{ position.realized|eur }} €</b></div>
 </div>
-<h2>Orders</h2>
+<a class="btn" href="/positions/{{ security.id }}/sales/new">Verkauf erfassen</a>
+<h2>Kauforders</h2>
 <table>
-  <tr><th>Datum</th><th>Stück</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Handelsplatz</th><th>Notiz</th><th></th></tr>
+  <tr><th>Datum</th><th>Stück</th><th>davon verkauft</th><th>Kaufkurs (€)</th><th>Kosten (€)</th><th>Einstand offen (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Handelsplatz</th><th>Notiz</th><th></th></tr>
   {% for order in position.orders %}
   {% set p = order.purchase %}
-  <tr><td>{{ p.date|german_date }}</td><td>{{ p.quantity }}</td><td>{{ p.price|eur }}</td><td>{{ p.costs|eur }}</td><td>{{ order.cost|eur }}</td><td>{{ order.market|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain_pct|pct }}</td><td>{{ p.venue or "" }}</td><td>{{ p.note or "" }}</td><td><a href="/orders/{{ p.id }}/edit">Bearbeiten</a>
+  <tr><td>{{ p.date|german_date }}</td><td>{{ p.quantity }}</td><td>{{ order.sold }}</td><td>{{ p.price|eur }}</td><td>{{ p.costs|eur }}</td><td>{{ order.cost|eur }}</td><td>{{ order.market|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain|eur }}</td><td class="{{ gain_class(order.gain) }}">{{ order.gain_pct|pct }}</td><td>{{ p.venue or "" }}</td><td>{{ p.note or "" }}</td><td><a href="/orders/{{ p.id }}/edit">Bearbeiten</a>
     {% set delete_url = "/orders/%d/delete"|format(p.id) %}
     <form class="inline" method="post" action="{{ delete_url }}" hx-post="{{ delete_url }}" hx-confirm="Order vom {{ p.date|german_date }} über {{ p.quantity }} Stück {{ security.name }} löschen?"><button type="submit" class="danger">Löschen</button></form></td></tr>
   {% endfor %}
 </table>
-<p class="note">Neueste Order oben.</p>
+<p class="note">Neueste Order oben. Einstand, Marktwert und Gewinn einer Kauforder rechnen mit ihren offenen Stück.</p>
+{% if position.sales %}
+<h2>Verkäufe</h2>
+<table>
+  <tr><th>Datum</th><th>Stück</th><th>Verkaufskurs (€)</th><th>Kosten (€)</th><th>Erlös (€)</th><th>Einstand FIFO (€)</th><th>Realisiert (€)</th><th>Realisiert (%)</th><th>Handelsplatz</th><th>Notiz</th></tr>
+  {% for realized in position.sales %}
+  {% set sale = realized.sale %}
+  <tr><td>{{ sale.date|german_date }}</td><td>{{ sale.quantity }}</td><td>{{ sale.price|eur }}</td><td>{{ sale.costs|eur }}</td><td>{{ realized.proceeds|eur }}</td><td>{{ realized.cost|eur }}</td><td class="{{ gain_class(realized.gain) }}">{{ realized.gain|eur }}</td><td class="{{ gain_class(realized.gain) }}">{{ realized.gain_pct|pct }}</td><td>{{ sale.venue or "" }}</td><td>{{ sale.note or "" }}</td></tr>
+  {% endfor %}
+</table>
+<p class="note">Neuester Verkauf oben. Einstand FIFO: die ältesten Kauforders zuerst, ihre Kosten anteilig nach Stück.</p>
+{% endif %}
 <h3>Kurs eintragen</h3>
 {% set price_url = "/positions/%d/prices"|format(security.id) %}
 <form method="post" action="{{ price_url }}" hx-post="{{ price_url }}" hx-target="#position-body" hx-swap="outerHTML">

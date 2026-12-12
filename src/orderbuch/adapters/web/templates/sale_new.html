@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% set security = position.security %}
+{% block title %}Verkauf {{ security.name }} · Orderbuch{% endblock %}
+{% block content %}
+<h1>Verkauf {{ security.name }} <span class="note">{{ position.quantity }} Stück im Bestand</span></h1>
+{% include "_sale_form.html" %}
+{% endblock %}
