@@ -1,10 +1,11 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 from orderbuch.domain.fifo import OpenLot, RealizedSale, Uncovered, allocate_fifo
 from orderbuch.domain.model import (
+    DepotColumn,
     Dividend,
     ManualPrice,
     PriceOrigin,
@@ -213,3 +214,55 @@ def value_depot(positions: Sequence[PositionValue], *, today: date) -> DepotValu
         total_pct=total_gain / total_cost if total_cost else Decimal(0),
         xirr=xirr([flow for p in ordered for flow in _position_flows(p, today)]),
     )
+
+
+# The depot shows a dash in these columns for a closed position, so they sort like no value.
+_OPEN_SHARE_COLUMNS = frozenset(
+    {
+        DepotColumn.PRICE,
+        DepotColumn.COST,
+        DepotColumn.MARKET_VALUE,
+        DepotColumn.GAIN,
+        DepotColumn.GAIN_PCT,
+    }
+)
+
+_SORT_KEYS: dict[DepotColumn, Callable[[PositionValue], Decimal | int | None]] = {
+    DepotColumn.QUANTITY: lambda p: p.quantity,
+    DepotColumn.PRICE: lambda p: p.price.price,
+    DepotColumn.COST: lambda p: p.cost,
+    DepotColumn.MARKET_VALUE: lambda p: p.market,
+    DepotColumn.GAIN: lambda p: p.gain,
+    DepotColumn.GAIN_PCT: lambda p: p.gain_pct,
+    DepotColumn.REALIZED: lambda p: p.realized,
+    DepotColumn.DIVIDENDS: lambda p: p.dividends,
+    DepotColumn.TOTAL_GAIN: lambda p: p.total_gain,
+    DepotColumn.TOTAL_PCT: lambda p: p.total_pct,
+    DepotColumn.XIRR: lambda p: p.xirr,
+}
+
+
+def _name_key(p: PositionValue) -> str:
+    return p.security.name.casefold()
+
+
+def sort_positions(
+    positions: list[PositionValue], column: DepotColumn, descending: bool
+) -> list[PositionValue]:
+    """Sort a copy by one column; positions without a value stand at the end in both directions.
+
+    Equal values stand by name A to Z, also when sorting descending.
+    """
+    by_name = sorted(positions, key=_name_key)
+    if column is DepotColumn.NAME:
+        return by_name[::-1] if descending else by_name
+    key = _SORT_KEYS[column]
+
+    def value(p: PositionValue) -> Decimal | int | None:
+        return None if p.closed and column in _OPEN_SHARE_COLUMNS else key(p)
+
+    present = [(v, p) for p in by_name if (v := value(p)) is not None]
+    missing = [p for p in by_name if value(p) is None]
+    # sorted is stable also with reverse=True, so equal values keep their order by name.
+    present.sort(key=lambda pair: pair[0], reverse=descending)
+    return [p for _, p in present] + missing

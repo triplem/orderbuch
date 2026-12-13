@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.model import (
+    DepotColumn,
     Dividend,
     DividendForm,
     ManualPrice,
@@ -27,7 +28,13 @@ from orderbuch.domain.validation import (
     validate_sale,
     validate_security,
 )
-from orderbuch.domain.valuation import DepotValue, PositionValue, value_depot, value_position
+from orderbuch.domain.valuation import (
+    DepotValue,
+    PositionValue,
+    sort_positions,
+    value_depot,
+    value_position,
+)
 
 
 @dataclass(frozen=True)
@@ -250,8 +257,15 @@ class Orderbook:
             return None
         return value_position(security, trades, manual, dividends, today=self._clock.today())
 
-    def depot(self, include_closed: bool = False) -> DepotValue:
+    def depot(
+        self,
+        include_closed: bool = False,
+        sort: DepotColumn = DepotColumn.NAME,
+        descending: bool = False,
+    ) -> DepotValue:
         """Value every position; closed ones are listed on request but always summed.
+
+        The order of the positions does not change the sums, which value_depot computes first.
 
         The return per year of the sum is computed before closed positions are hidden, so it
         always counts their payments (AC-4).
@@ -272,6 +286,5 @@ class Orderbook:
         depot = value_depot(
             [value_position(s, p, m, d, today=today) for s, p, m, d in holdings if p], today=today
         )
-        if include_closed:
-            return depot
-        return replace(depot, positions=[p for p in depot.positions if not p.closed])
+        shown = [p for p in depot.positions if include_closed or not p.closed]
+        return replace(depot, positions=sort_positions(shown, sort, descending))
