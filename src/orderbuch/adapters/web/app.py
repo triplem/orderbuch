@@ -210,7 +210,7 @@ def _edit_form(p: Trade) -> PurchaseForm:
         name="",
         type="",
         isin="",
-        date=p.date.isoformat(),
+        date=_german_date(p.date),
         quantity=str(p.quantity),
         price=_form_amount(p.price),
         costs=_form_amount(p.costs),
@@ -427,7 +427,7 @@ def _stored_dividend(request: Request, dividend_id: int) -> Dividend:
 @router.get("/dividends/{dividend_id}/edit")
 def dividend_edit_page(request: Request, dividend_id: int) -> HTMLResponse:
     d = _stored_dividend(request, dividend_id)
-    form = DividendForm(date=d.date.isoformat(), amount=_form_amount(d.amount), note=d.note or "")
+    form = DividendForm(date=_german_date(d.date), amount=_form_amount(d.amount), note=d.note or "")
     return _dividend_response(request, d.security_id, form, dividend=d)
 
 
@@ -458,6 +458,11 @@ class PriceFields(BaseModel):
     price: str = ""
 
 
+def _new_price_fields(request: Request) -> PriceFields:
+    """A price is mostly entered on the day it is read, so the form offers that day."""
+    return PriceFields(date=_german_date(_orderbook(request).today()))
+
+
 def _position_response(
     request: Request,
     security_id: int,
@@ -477,7 +482,7 @@ def _position_response(
     template = "_position_body.html" if _is_htmx(request) else "position.html"
     context = {
         "position": position,
-        "price_fields": price_fields or PriceFields(),
+        "price_fields": price_fields or _new_price_fields(request),
         "errors": {e.field: e.message for e in errors or []},
         "notice": notice,
     }
