@@ -1,5 +1,8 @@
 {% macro gain_class(value) %}{{ "pos" if value > 0 else "neg" if value < 0 else "" }}{% endmacro %}
-{% macro totals(value) %}<td class="{{ gain_class(value.dividends) }}">{{ value.dividends|eur }}</td><td class="{{ gain_class(value.total_gain) }}">{{ value.total_gain|eur }}</td><td class="{{ gain_class(value.total_gain) }}">{{ value.total_pct|pct }}</td>{% if value.xirr is none %}<td>{{ None|pct }}</td>{% else %}<td class="{{ gain_class(value.xirr) }}">{{ value.xirr|pct }}</td>{% endif %}{% endmacro %}
+{% macro cell(column, class=none) %}{% if column not in view.hidden %}<td{% if class is not none %} class="{{ class }}"{% endif %}>{{ caller() }}</td>{% endif %}{% endmacro %}
+{% macro totals(value) %}{% call cell(DepotColumn.DIVIDENDS, gain_class(value.dividends)) %}{{ value.dividends|eur }}{% endcall %}{% call cell(DepotColumn.TOTAL_GAIN, gain_class(value.total_gain)) %}{{ value.total_gain|eur }}{% endcall %}{% call cell(DepotColumn.TOTAL_PCT, gain_class(value.total_gain)) %}{{ value.total_pct|pct }}{% endcall %}{% call cell(DepotColumn.XIRR, none if value.xirr is none else gain_class(value.xirr)) %}{{ value.xirr|pct }}{% endcall %}{% endmacro %}
+{% macro gains(value) %}{% call cell(DepotColumn.COST) %}{{ value.cost|eur }}{% endcall %}{% call cell(DepotColumn.MARKET_VALUE) %}{{ value.market|eur }}{% endcall %}{% call cell(DepotColumn.GAIN, gain_class(value.gain)) %}{{ value.gain|eur }}{% endcall %}{% call cell(DepotColumn.GAIN_PCT, gain_class(value.gain)) %}{{ value.gain_pct|pct }}{% endcall %}{% endmacro %}
+{% macro realized(value) %}{% call cell(DepotColumn.REALIZED, gain_class(value.realized)) %}{{ value.realized|eur }}{% endcall %}{{ totals(value) }}{% endmacro %}
 {% set switch_href = depot_url(view, closed=not view.closed) %}
 {% set headings = [
   (DepotColumn.NAME, "Wertpapier"), (DepotColumn.QUANTITY, "Stück"), (DepotColumn.PRICE, "Aktueller Kurs (€)"),
@@ -8,19 +11,33 @@
   (DepotColumn.TOTAL_GAIN, "Gesamt (€)"), (DepotColumn.TOTAL_PCT, "Gesamt (%)"), (DepotColumn.XIRR, "Rendite p. a. (%)"),
 ] %}
 <div id="depot-table">
-<p><a class="switch" role="switch" href="{{ switch_href }}" aria-checked="{{ "true" if view.closed else "false" }}" hx-get="{{ switch_href }}" hx-target="#depot-table" hx-swap="outerHTML">Geschlossene Positionen einblenden</a></p>
+<details class="columns">
+  <summary>Spalten</summary>
+  {# The menu names the shown columns and carries the rest of the view; the name always stays. #}
+  <form method="get" action="/" hx-get="/" hx-target="#depot-table" hx-swap="outerHTML" hx-push-url="true">
+    <input type="hidden" name="sort" value="{{ view.sort.value }}">
+    <input type="hidden" name="dir" value="{{ "desc" if view.descending else "asc" }}">
+    {% if view.closed %}<input type="hidden" name="closed" value="1">{% endif %}
+    <input type="hidden" name="show" value="{{ DepotColumn.NAME.value }}">
+    {% for column, label in headings[1:] %}
+    <div><label><input type="checkbox" name="show" value="{{ column.value }}"{% if column not in view.hidden %} checked{% endif %}> {{ label }}</label></div>
+    {% endfor %}
+    <button type="submit" class="btn">Übernehmen</button>
+  </form>
+</details>
+<p><a class="switch" role="switch" href="{{ switch_href }}" aria-checked="{{ "true" if view.closed else "false" }}" hx-get="{{ switch_href }}" hx-target="#depot-table" hx-swap="outerHTML" hx-push-url="true">Geschlossene Positionen einblenden</a></p>
 <table>
   {# A click on another heading sorts ascending by it, a click on the sorted one reverses it. #}
-  <tr>{% for column, label in headings %}{% set sorted = view.sort == column %}{% set href = depot_url(view, sort=column, descending=sorted and not view.descending) %}<th{% if sorted %} aria-sort="{{ "descending" if view.descending else "ascending" }}"{% endif %}><a href="{{ href }}" hx-get="{{ href }}" hx-target="#depot-table" hx-swap="outerHTML" hx-push-url="true">{{ label }}{% if sorted %} {{ "▼" if view.descending else "▲" }}{% endif %}</a></th>{% endfor %}</tr>
+  <tr>{% for column, label in headings if column not in view.hidden %}{% set sorted = view.sort == column %}{% set href = depot_url(view, sort=column, descending=sorted and not view.descending) %}<th{% if sorted %} aria-sort="{{ "descending" if view.descending else "ascending" }}"{% endif %}><a href="{{ href }}" hx-get="{{ href }}" hx-target="#depot-table" hx-swap="outerHTML" hx-push-url="true">{{ label }}{% if sorted %} {{ "▼" if view.descending else "▲" }}{% endif %}</a></th>{% endfor %}</tr>
   {% for position in depot.positions %}
   {% set security = position.security %}
   {% set name %}<a href="/positions/{{ security.id }}">{{ security.name }}</a> <span class="tag">{{ "Aktie" if security.type == "STOCK" else "ETF" }}</span>{% endset %}
   {% if position.closed %}
-  <tr class="closed"><td>{{ name }} <span class="tag">geschlossen</span></td><td>0</td><td>{{ None|eur }}</td><td>{{ None|eur }}</td><td>{{ None|eur }}</td><td>{{ None|eur }}</td><td>{{ None|pct }}</td><td class="{{ gain_class(position.realized) }}">{{ position.realized|eur }}</td>{{ totals(position) }}</tr>
+  <tr class="closed"><td>{{ name }} <span class="tag">geschlossen</span></td>{% call cell(DepotColumn.QUANTITY) %}0{% endcall %}{% for column in [DepotColumn.PRICE, DepotColumn.COST, DepotColumn.MARKET_VALUE, DepotColumn.GAIN] %}{% call cell(column) %}{{ None|eur }}{% endcall %}{% endfor %}{% call cell(DepotColumn.GAIN_PCT) %}{{ None|pct }}{% endcall %}{{ realized(position) }}</tr>
   {% else %}
-  <tr><td>{{ name }}</td><td>{{ position.quantity }}</td><td>{{ position.price.price|eur }} <span class="tag">{{ "manuell" if position.price.origin == "MANUAL" else "Order" }}</span></td><td>{{ position.cost|eur }}</td><td>{{ position.market|eur }}</td><td class="{{ gain_class(position.gain) }}">{{ position.gain|eur }}</td><td class="{{ gain_class(position.gain) }}">{{ position.gain_pct|pct }}</td><td class="{{ gain_class(position.realized) }}">{{ position.realized|eur }}</td>{{ totals(position) }}</tr>
+  <tr><td>{{ name }}</td>{% call cell(DepotColumn.QUANTITY) %}{{ position.quantity }}{% endcall %}{% call cell(DepotColumn.PRICE) %}{{ position.price.price|eur }} <span class="tag">{{ "manuell" if position.price.origin == "MANUAL" else "Order" }}</span>{% endcall %}{{ gains(position) }}{{ realized(position) }}</tr>
   {% endif %}
   {% endfor %}
-  <tr class="sum"><td>Summe</td><td></td><td></td><td>{{ depot.cost|eur }}</td><td>{{ depot.market|eur }}</td><td class="{{ gain_class(depot.gain) }}">{{ depot.gain|eur }}</td><td class="{{ gain_class(depot.gain) }}">{{ depot.gain_pct|pct }}</td><td class="{{ gain_class(depot.realized) }}">{{ depot.realized|eur }}</td>{{ totals(depot) }}</tr>
+  <tr class="sum"><td>Summe</td>{% call cell(DepotColumn.QUANTITY) %}{% endcall %}{% call cell(DepotColumn.PRICE) %}{% endcall %}{{ gains(depot) }}{{ realized(depot) }}</tr>
 </table>
 </div>
