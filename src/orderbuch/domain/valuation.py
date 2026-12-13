@@ -141,12 +141,17 @@ class DepotValue:
     gain: Decimal
     gain_pct: Decimal
     realized: Decimal
+    dividends: Decimal
+    total_cost: Decimal
+    total_gain: Decimal
+    total_pct: Decimal
 
 
 def value_depot(positions: Sequence[PositionValue]) -> DepotValue:
-    """Sum the positions, sorted by name; the gain in percent is weighted by cost (ADR-0005).
+    """Sum the positions, sorted by name; the gains in percent are weighted by cost (ADR-0005).
 
-    A closed position adds nothing to cost, market and gain, only its realized gain.
+    A closed position adds nothing to cost, market and gain, but counts in the realized gain,
+    the dividends and the totals.
     """
     ordered = sorted(positions, key=lambda p: p.security.name.casefold())
     cost = sum((p.cost for p in ordered), Decimal(0))
@@ -155,4 +160,18 @@ def value_depot(positions: Sequence[PositionValue]) -> DepotValue:
     # An empty depot has no cost to divide by; zero shows that nothing is gained.
     gain_pct = gain / cost if cost else Decimal(0)
     realized = sum((p.realized for p in ordered), Decimal(0))
-    return DepotValue(ordered, cost, market, gain, gain_pct, realized)
+    dividends = sum((p.dividends for p in ordered), Decimal(0))
+    total_cost = sum((p.total_cost for p in ordered), Decimal(0))
+    total_gain = sum((p.total_gain for p in ordered), Decimal(0))
+    return DepotValue(
+        ordered,
+        cost,
+        market,
+        gain,
+        gain_pct,
+        realized,
+        dividends=dividends,
+        total_cost=total_cost,
+        total_gain=total_gain,
+        total_pct=total_gain / total_cost if total_cost else Decimal(0),
+    )
