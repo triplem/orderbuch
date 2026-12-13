@@ -63,7 +63,7 @@ def test_edit_page_shows_the_filled_form(client: TestClient) -> None:
     assert '<option value="1" selected>Welt-ETF (IE00B4L5Y983)</option>' in page
     assert "Neues Wertpapier" not in page
     assert 'name="isin"' not in page
-    assert 'name="date" type="date" value="2025-08-01"' in page
+    assert 'name="date" type="text" value="01.08.2025"' in page
     assert 'name="quantity" type="text" value="5"' in page
     assert 'name="price" type="text" value="120,00"' in page
     assert 'name="costs" type="text" value="1,00"' in page

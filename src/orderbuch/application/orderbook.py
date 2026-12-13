@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import date
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.model import (
@@ -81,6 +82,10 @@ class Orderbook:
     def __init__(self, uow_factory: Callable[[], UnitOfWork], clock: Clock) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+
+    def today(self) -> date:
+        """The day of the clock, so that an adapter needs no clock of its own."""
+        return self._clock.today()
 
     def record_purchase(self, form: PurchaseForm) -> int | list[FieldError]:
         """Store a purchase and return the id of its security, or say why it was rejected."""
