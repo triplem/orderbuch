@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
+from orderbuch.domain.history import HistoryPoint, SecurityData, depot_history
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
@@ -36,6 +37,13 @@ from orderbuch.domain.valuation import (
     value_depot,
     value_position,
 )
+
+
+@dataclass(frozen=True)
+class Analysis:
+    """The series of the page Auswertung."""
+
+    history: list[HistoryPoint]
 
 
 @dataclass(frozen=True)
@@ -293,3 +301,14 @@ class Orderbook:
         )
         shown = [p for p in depot.positions if include_closed or not p.closed]
         return replace(depot, positions=sort_positions(shown, sort, descending))
+
+    def analysis(self) -> Analysis | None:
+        """The history of the depot; None while no order is recorded."""
+        with self._uow_factory() as uow:
+            holdings = [
+                SecurityData(s, uow.trades.for_security(s.id), uow.prices.for_security(s.id))
+                for s in uow.securities.all()
+                if s.id is not None
+            ]
+        history = depot_history(holdings, self._clock.today())
+        return Analysis(history) if history else None

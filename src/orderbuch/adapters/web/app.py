@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from orderbuch.adapters.web.format import eur, pct
+from orderbuch.adapters.web.format import chart_json, eur, pct
 from orderbuch.application.orderbook import Orderbook
 from orderbuch.domain.model import (
     DepotColumn,
@@ -41,6 +41,9 @@ _TEMPLATES = Jinja2Templates(directory=_HERE / "templates")
 _TEMPLATES.env.filters["eur"] = _or_dash(eur)
 _TEMPLATES.env.filters["pct"] = _or_dash(pct)
 _TEMPLATES.env.filters["german_date"] = _german_date
+# tojson writes the chart data; its default json.dumps cannot write a Decimal as a number.
+_TEMPLATES.env.policies["json.dumps_function"] = chart_json
+_TEMPLATES.env.policies["json.dumps_kwargs"] = {}
 
 _EMPTY_FORM = PurchaseForm("", "", "ETF", "", "", "", "", "", "", "")
 
@@ -177,6 +180,21 @@ def depot_page(
     response = _depot_response(request, view)
     response.headers["HX-Push-Url"] = depot_url(view)
     return response
+
+
+@router.get("/analysis")
+def analysis_page(request: Request) -> HTMLResponse:
+    """The charts of the depot, or an empty state without them while no order is recorded."""
+    analysis = _orderbook(request).analysis()
+    chart_data = None
+    if analysis is not None:
+        chart_data = {
+            "history": [
+                {"day": p.day, "market_value": p.market_value, "cost": p.cost}
+                for p in analysis.history
+            ]
+        }
+    return _TEMPLATES.TemplateResponse(request, "analysis.html", {"chart_data": chart_data})
 
 
 @router.get("/purchases/new")
