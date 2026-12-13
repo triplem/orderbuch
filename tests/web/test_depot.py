@@ -10,9 +10,11 @@ from test_sales import _post_sale
 MINUS = "\N{MINUS SIGN}"
 DASH = "\N{EN DASH}"
 HX = {"HX-Request": "true"}
+# Without values in the address the depot stands by name A to Z, marked in its heading.
 HEADER = (
-    "Wertpapier Stück Aktueller Kurs (€) Einstand (€) Marktwert (€) Gewinn (€) Gewinn (%)"
-    " Realisiert (€) Dividenden (€) Gesamt (€) Gesamt (%) Rendite p. a. (%)"
+    "Wertpapier \N{BLACK UP-POINTING TRIANGLE} Stück Aktueller Kurs (€) Einstand (€)"
+    " Marktwert (€) Gewinn (€) Gewinn (%) Realisiert (€) Dividenden (€) Gesamt (€) Gesamt (%)"
+    " Rendite p. a. (%)"
 )
 
 # The second position of the wireframe, valued at its order price.
@@ -86,7 +88,8 @@ def test_positions_link_to_their_page(client: TestClient) -> None:
 def test_depot_says_how_the_sum_is_computed(client: TestClient) -> None:
     text = _text(_depot_with_two_positions(client))
 
-    assert "Nach Name sortiert." in text
+    assert "Sortiert nach der Spalte mit ▲ (aufsteigend) oder ▼ (absteigend)" in text
+    assert f"„{DASH}“ steht immer am Ende, die Summenzeile immer unten" in text
     assert "Gewinn (%) der Summe = Summe Gewinn / Summe Einstand" in text
 
 

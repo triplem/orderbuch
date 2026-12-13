@@ -5,6 +5,7 @@ import pytest
 
 from orderbuch.domain.fifo import OpenLot
 from orderbuch.domain.model import (
+    DepotColumn,
     Dividend,
     ManualPrice,
     PriceOrigin,
@@ -19,6 +20,7 @@ from orderbuch.domain.valuation import (
     cash_flows,
     current_price,
     order_cost,
+    sort_positions,
     value_depot,
     value_order,
     value_position,
@@ -639,3 +641,110 @@ def test_depot_with_a_position_sold_within_a_year_still_counts_its_payments() ->
 
 def test_empty_depot_has_no_return_per_year() -> None:
     assert value_depot([], today=VALUATION_DAY).xirr is None
+
+
+def _depot_to_sort() -> list[PositionValue]:
+    """The depot of the intent: Welt-ETF, Beispiel-Aktie without a return per year, Alt-Aktie."""
+    return [
+        *_depot_of_ac_3(),
+        value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], today=VALUATION_DAY),
+    ]
+
+
+A, B, W = "Alt-Aktie", "Beispiel-Aktie", "Welt-ETF"
+
+
+# The closed Alt-Aktie shows a dash for price, cost, market value and gain, so it stands at the
+# end of those columns like a value that does not exist. Equal values stand by name A to Z.
+@pytest.mark.parametrize(
+    ("column", "ascending", "descending"),
+    [
+        (DepotColumn.NAME, [A, B, W], [W, B, A]),
+        (DepotColumn.QUANTITY, [A, W, B], [B, W, A]),
+        (DepotColumn.PRICE, [B, W, A], [W, B, A]),
+        (DepotColumn.COST, [W, B, A], [B, W, A]),
+        (DepotColumn.MARKET_VALUE, [W, B, A], [B, W, A]),
+        (DepotColumn.GAIN, [B, W, A], [W, B, A]),
+        (DepotColumn.GAIN_PCT, [B, W, A], [W, B, A]),
+        (DepotColumn.REALIZED, [B, A, W], [W, A, B]),
+        (DepotColumn.DIVIDENDS, [A, B, W], [W, A, B]),
+        (DepotColumn.TOTAL_GAIN, [B, A, W], [W, A, B]),
+        (DepotColumn.TOTAL_PCT, [B, A, W], [W, A, B]),
+        (DepotColumn.XIRR, [W, A, B], [W, A, B]),
+    ],
+)
+def test_sort_positions_by_every_column_in_both_directions(
+    column: DepotColumn, ascending: list[str], descending: list[str]
+) -> None:
+    positions = _depot_to_sort()
+
+    up = sort_positions(positions, column, descending=False)
+    down = sort_positions(positions, column, descending=True)
+
+    assert [p.security.name for p in up] == ascending
+    assert [p.security.name for p in down] == descending
+
+
+def test_depot_columns_are_the_twelve_columns_of_the_depot() -> None:
+    assert [c.value for c in DepotColumn] == [
+        "name",
+        "quantity",
+        "price",
+        "cost",
+        "market_value",
+        "gain",
+        "gain_pct",
+        "realized",
+        "dividends",
+        "total_gain",
+        "total_pct",
+        "xirr",
+    ]
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_positions_without_a_return_per_year_stand_at_the_end_as_in_ac_2(
+    descending: bool,
+) -> None:
+    ordered = sort_positions(_depot_to_sort(), DepotColumn.XIRR, descending=descending)
+
+    assert [p.xirr for p in ordered] == [Decimal("0.5911"), None, None]
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_positions_without_a_gain_in_percent_stand_at_the_end(descending: bool) -> None:
+    ordered = sort_positions(_depot_to_sort(), DepotColumn.GAIN_PCT, descending=descending)
+
+    assert ordered[-1].gain_pct is None
+    assert all(p.gain_pct is not None for p in ordered[:-1])
+
+
+def test_positions_with_equal_values_stand_by_name() -> None:
+    lower = Security(3, "US0378331005", "apfel AG", SecurityType.STOCK)
+    same = value_position(lower, [APRIL_STOCK_ORDER], [], today=VALUATION_DAY)
+    positions = [*_depot_of_ac_3(), same]
+
+    up = sort_positions(positions, DepotColumn.GAIN, descending=False)
+    down = sort_positions(positions, DepotColumn.GAIN, descending=True)
+
+    assert [p.security.name for p in up] == ["apfel AG", B, W]
+    assert [p.security.name for p in down] == [W, "apfel AG", B]
+
+
+def test_sort_by_name_ignores_case_as_in_ac_6() -> None:
+    lower = Security(3, "US0378331005", "apfel AG", SecurityType.STOCK)
+    positions = [*_depot_of_ac_3(), value_position(lower, [STOCK_ORDER], [], today=VALUATION_DAY)]
+
+    up = sort_positions(positions, DepotColumn.NAME, descending=False)
+    down = sort_positions(positions, DepotColumn.NAME, descending=True)
+
+    assert [p.security.name for p in up] == ["apfel AG", B, W]
+    assert [p.security.name for p in down] == [W, B, "apfel AG"]
+
+
+def test_sort_positions_keeps_the_list_it_sorts() -> None:
+    positions = _depot_to_sort()
+
+    sort_positions(positions, DepotColumn.GAIN, descending=True)
+
+    assert [p.security.name for p in positions] == [W, B, A]

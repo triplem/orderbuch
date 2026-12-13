@@ -5,6 +5,7 @@ from conftest import FormFactory, SaleFormFactory
 
 from orderbuch.application.orderbook import DeleteResult, Orderbook
 from orderbuch.domain.model import (
+    DepotColumn,
     Dividend,
     DividendForm,
     Security,
@@ -179,6 +180,37 @@ def test_depot_hides_closed_positions_but_counts_their_realized_gain(
         Decimal("-70.60"),
     )
     assert depot.realized == Decimal("486.60")
+
+
+def test_depot_sorts_its_positions_and_keeps_its_sums(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    _depot_with_a_closed_position(orderbook, purchase_form, sale_form)
+    by_name = orderbook.depot(include_closed=True)
+
+    by_gain = orderbook.depot(include_closed=True, sort=DepotColumn.GAIN_PCT, descending=True)
+
+    assert [p.security.name for p in by_gain.positions] == [
+        "Welt-ETF",
+        "Beispiel-Aktie",
+        "Alt-Aktie",
+    ]
+    assert (by_gain.cost, by_gain.gain_pct, by_gain.total_gain, by_gain.xirr) == (
+        by_name.cost,
+        by_name.gain_pct,
+        by_name.total_gain,
+        by_name.xirr,
+    )
+
+
+def test_depot_sorted_without_closed_positions_lists_only_the_open_ones(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    _depot_with_a_closed_position(orderbook, purchase_form, sale_form)
+
+    depot = orderbook.depot(sort=DepotColumn.REALIZED)
+
+    assert [p.security.name for p in depot.positions] == ["Beispiel-Aktie", "Welt-ETF"]
 
 
 def test_depot_with_closed_positions_shows_them_with_the_same_sums(
