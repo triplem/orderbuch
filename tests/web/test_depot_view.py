@@ -3,14 +3,17 @@ from html import unescape
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from test_depot import HX, OLD_FIELDS, OLD_SALE, _depot_of_ac_3, _rows
+from test_position import _text
 
 from orderbuch.adapters.web.app import DepotView, depot_url, parse_view
 from orderbuch.domain.model import DepotColumn
 
 UP = "\N{BLACK UP-POINTING TRIANGLE}"
 DOWN = "\N{BLACK DOWN-POINTING TRIANGLE}"
-DEFAULT = DepotView(DepotColumn.NAME, descending=False, closed=False)
+NONE: frozenset[DepotColumn] = frozenset()
+DEFAULT = DepotView(DepotColumn.NAME, descending=False, hidden=NONE, closed=False)
 LABELS = [
     (DepotColumn.NAME, "Wertpapier"),
     (DepotColumn.QUANTITY, "Stück"),
@@ -28,33 +31,39 @@ LABELS = [
 
 
 def test_parse_view_without_values_is_the_default_view() -> None:
-    assert parse_view("", "", "") == DEFAULT
+    assert parse_view("", "", "", "") == DEFAULT
 
 
 @pytest.mark.parametrize(
-    ("sort", "direction", "closed"),
-    [("bogus", "up", "maybe"), ("Name", "DESC ", "2"), ("gain_pct;", "asc&", "")],
+    ("sort", "direction", "hide", "closed"),
+    [
+        ("bogus", "up", "bogus", "maybe"),
+        ("Name", "DESC ", "Realized,", "2"),
+        ("gain_pct;", "asc&", " xirr;,,", ""),
+    ],
 )
 def test_parse_view_with_unknown_values_is_the_default_view_as_in_ac_6(
-    sort: str, direction: str, closed: str
+    sort: str, direction: str, hide: str, closed: str
 ) -> None:
-    assert parse_view(sort, direction, closed) == DEFAULT
+    assert parse_view(sort, direction, hide, closed) == DEFAULT
 
 
 def test_parse_view_reads_column_direction_and_closed() -> None:
-    view = parse_view("gain_pct", "desc", "1")
+    view = parse_view("gain_pct", "desc", "", "1")
 
-    assert view == DepotView(DepotColumn.GAIN_PCT, descending=True, closed=True)
+    assert view == DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=NONE, closed=True)
 
 
 def test_parse_view_keeps_the_known_values_beside_an_unknown_one() -> None:
-    assert parse_view("xirr", "sideways", "1") == DepotView(DepotColumn.XIRR, False, closed=True)
-    assert parse_view("bogus", "desc", "") == DepotView(DepotColumn.NAME, True, closed=False)
+    assert parse_view("xirr", "sideways", "", "1") == DepotView(
+        DepotColumn.XIRR, False, NONE, closed=True
+    )
+    assert parse_view("bogus", "desc", "", "") == DepotView(DepotColumn.NAME, True, NONE, False)
 
 
 def test_parse_view_takes_closed_as_the_switch_of_ext_0004_did() -> None:
-    assert all(parse_view("", "", value).closed for value in ("1", "true", "on", "yes", "True"))
-    assert not any(parse_view("", "", value).closed for value in ("0", "false", "off", "no"))
+    assert all(parse_view("", "", "", value).closed for value in ("1", "true", "on", "yes", "True"))
+    assert not any(parse_view("", "", "", value).closed for value in ("0", "false", "off", "no"))
 
 
 def test_depot_url_of_the_default_view_is_the_start_page() -> None:
@@ -62,7 +71,7 @@ def test_depot_url_of_the_default_view_is_the_start_page() -> None:
 
 
 def test_depot_url_names_sort_direction_and_closed() -> None:
-    view = DepotView(DepotColumn.GAIN_PCT, descending=True, closed=True)
+    view = DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=NONE, closed=True)
 
     assert depot_url(view) == "/?sort=gain_pct&dir=desc&closed=1"
     assert depot_url(DEFAULT, sort=DepotColumn.GAIN_PCT) == "/?sort=gain_pct&dir=asc"
@@ -70,7 +79,7 @@ def test_depot_url_names_sort_direction_and_closed() -> None:
 
 
 def test_depot_url_changes_one_value_and_keeps_the_others() -> None:
-    view = DepotView(DepotColumn.GAIN_PCT, descending=True, closed=True)
+    view = DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=NONE, closed=True)
 
     assert depot_url(view, closed=False) == "/?sort=gain_pct&dir=desc"
     assert (
@@ -268,3 +277,235 @@ def test_depot_tells_caches_that_it_answers_htmx_with_only_the_table(
     response = valuation_client.get("/")
 
     assert "HX-Request" in response.headers["vary"]
+
+
+def test_parse_view_reads_the_hidden_columns_and_ignores_the_name_and_unknown_ones() -> None:
+    view = parse_view("", "", "dividends,bogus,name,realized", "")
+
+    assert view.hidden == {DepotColumn.REALIZED, DepotColumn.DIVIDENDS}
+
+
+def test_depot_url_names_the_hidden_columns_in_the_order_of_the_table() -> None:
+    hidden = frozenset({DepotColumn.DIVIDENDS, DepotColumn.REALIZED})
+    view = DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=hidden, closed=True)
+
+    assert depot_url(view) == "/?sort=gain_pct&dir=desc&hide=realized,dividends&closed=1"
+    assert depot_url(DEFAULT, hidden=frozenset({DepotColumn.XIRR})) == "/?hide=xirr"
+    assert depot_url(view, hidden=NONE, closed=False) == "/?sort=gain_pct&dir=desc"
+
+
+def _cells(row: str) -> list[str]:
+    return [_text(cell) for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.DOTALL)]
+
+
+def _table(page: str) -> list[list[str]]:
+    """The text of every cell, row by row, including the heading and the sum row."""
+    return [_cells(row) for row in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.DOTALL)]
+
+
+def _without(table: list[list[str]], *columns: DepotColumn) -> list[list[str]]:
+    gone = {list(DepotColumn).index(column) for column in columns}
+    return [[cell for i, cell in enumerate(row) if i not in gone] for row in table]
+
+
+def _menu(page: str) -> str:
+    menu = re.search(
+        r"<details[^>]*>\s*<summary>\s*Spalten\s*</summary>(.*?)</details>", page, re.S
+    )
+    assert menu is not None
+    return menu.group(1)
+
+
+def _checkboxes(page: str) -> dict[str, bool]:
+    """The column of every checkbox in the menu and whether it is ticked."""
+    boxes = re.findall(r'<input type="checkbox" name="show" value="([^"]*)"( checked)?>', page)
+    return {value: bool(checked) for value, checked in boxes}
+
+
+def _submit(client: TestClient, page: str, untick: set[DepotColumn], hx: bool = False) -> Response:
+    """Send the menu as a browser would, with every box ticked except those in untick."""
+    form = _menu(page)
+    fields = re.findall(r'<input type="hidden" name="([^"]*)" value="([^"]*)">', form)
+    fields += [
+        ("show", value)
+        for value, _ in _checkboxes(form).items()
+        if DepotColumn(value) not in untick
+    ]
+    response: Response = client.get("/", params=fields, headers=HX if hx else None)
+    return response
+
+
+def test_depot_without_realized_and_dividends_leaves_them_out_everywhere_as_in_ac_4(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    full = _table(_page(valuation_client, "/?closed=1"))
+
+    table = _table(_page(valuation_client, "/?hide=realized,dividends&closed=1"))
+
+    assert table == _without(full, DepotColumn.REALIZED, DepotColumn.DIVIDENDS)
+    assert [len(row) for row in table] == [10] * 5
+    assert table[-1][0] == "Summe"
+    assert "Realisiert (€)" not in table[0]
+    assert "Dividenden (€)" not in table[0]
+
+
+@pytest.mark.parametrize(("column", "label"), LABELS[1:])
+def test_every_column_but_the_name_can_be_hidden(
+    valuation_client: TestClient, column: DepotColumn, label: str
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    full = _table(_page(valuation_client, "/?closed=1"))
+
+    table = _table(_page(valuation_client, f"/?hide={column.value}&closed=1"))
+
+    assert table == _without(full, column)
+    assert all(not cell.startswith(label) for cell in table[0])
+
+
+def test_the_name_in_hide_is_ignored_as_in_ac_4(valuation_client: TestClient) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    page = _page(valuation_client, "/?hide=name")
+
+    assert _table(page) == _table(_page(valuation_client, "/"))
+    assert _table(page)[0][0] == f"Wertpapier {UP}"
+
+
+def test_menu_has_a_ticked_box_for_every_shown_column_but_the_name(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    boxes = _checkboxes(_menu(_page(valuation_client, "/?hide=realized,dividends")))
+
+    assert list(boxes) == [column.value for column, _ in LABELS[1:]]
+    assert [value for value, ticked in boxes.items() if not ticked] == ["realized", "dividends"]
+    menu = _text(_menu(_page(valuation_client, "/")))
+    assert all(label in menu for _, label in LABELS[1:])
+    assert "Wertpapier" not in menu
+
+
+def test_unticking_realized_and_dividends_leads_to_the_address_with_hide_as_in_ac_4(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/")
+
+    response = _submit(valuation_client, page, {DepotColumn.REALIZED, DepotColumn.DIVIDENDS})
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/?hide=realized,dividends"
+    hidden = _table(_page(valuation_client, response.headers["location"]))
+    assert hidden == _without(_table(page), DepotColumn.REALIZED, DepotColumn.DIVIDENDS)
+
+
+def test_ticking_them_again_shows_them_again_as_in_ac_4(valuation_client: TestClient) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/?hide=realized,dividends")
+
+    response = _submit(valuation_client, page, untick=set())
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+
+
+def test_unticking_every_box_leaves_only_the_name(valuation_client: TestClient) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/")
+
+    response = _submit(valuation_client, page, untick=set(DepotColumn))
+    table = _table(_page(valuation_client, response.headers["location"]))
+
+    assert response.headers["location"] == "/?hide=" + ",".join(c for c, _ in LABELS[1:])
+    assert table == [[f"Wertpapier {UP}"], ["Beispiel-Aktie Aktie"], ["Welt-ETF ETF"], ["Summe"]]
+
+
+def test_menu_with_htmx_answers_with_only_the_table_and_the_address_to_push(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/?sort=gain_pct&dir=desc")
+
+    response = _submit(valuation_client, page, {DepotColumn.REALIZED}, hx=True)
+
+    assert response.status_code == 200
+    assert response.headers["hx-push-url"] == "/?sort=gain_pct&dir=desc&hide=realized"
+    assert "HX-Request" in response.headers["vary"]
+    assert "<h1>" not in response.text
+    assert _table(response.text) == _table(
+        _page(valuation_client, "/?sort=gain_pct&dir=desc&hide=realized")
+    )
+
+
+def test_menu_loads_only_the_table_and_puts_the_view_in_the_address(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    page = _page(valuation_client, "/")
+
+    form = re.search(r"<form [^>]*>", _menu(page))
+    assert form is not None
+    assert 'method="get"' in form.group(0)
+    assert 'action="/"' in form.group(0)
+    assert 'hx-get="/"' in form.group(0)
+    assert 'hx-target="#depot-table"' in form.group(0)
+    assert 'hx-push-url="true"' in form.group(0)
+    assert re.search(r"<button[^>]*>\s*Übernehmen\s*</button>", _menu(page))
+
+
+def test_view_of_ac_5_reached_by_clicks_is_the_same_after_reloading_its_address(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    start = _page(valuation_client, "/")
+    switch = re.search(r'<a class="switch"[^>]*href="([^"]*)"', start)
+    assert switch is not None
+    with_closed = _page(valuation_client, unescape(switch.group(1)))
+    ascending = _page(valuation_client, _link(with_closed, "Gewinn (%)"))
+    descending = _page(valuation_client, _link(ascending, "Gewinn (%)"))
+
+    response = _submit(valuation_client, descending, {DepotColumn.REALIZED})
+    address = response.headers["location"]
+    first, again = _page(valuation_client, address), _page(valuation_client, address)
+
+    assert address == "/?sort=gain_pct&dir=desc&hide=realized&closed=1"
+    assert _table(first) == _table(again)
+    assert _table(first) == _without(_table(descending), DepotColumn.REALIZED)
+    assert _names(first) == ["Welt-ETF", "Beispiel-Aktie", "Alt-Aktie"]
+    assert _arrows(first) == [f"(%) {DOWN}"]
+    assert _checkboxes(_menu(first))["realized"] is False
+
+
+def test_headings_keep_the_hidden_columns_in_their_links(valuation_client: TestClient) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/?hide=realized&closed=1")
+
+    sorted_page = _page(valuation_client, _link(page, "Gewinn (%)"))
+
+    assert _link(page, "Gewinn (%)") == "/?sort=gain_pct&dir=asc&hide=realized&closed=1"
+    assert _link(page, "Wertpapier") == "/?sort=name&dir=desc&hide=realized&closed=1"
+    assert len(_table(sorted_page)[0]) == 11
+
+
+def test_menu_keeps_the_sort_and_the_closed_positions(valuation_client: TestClient) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/?sort=xirr&dir=desc&closed=1")
+
+    response = _submit(valuation_client, page, {DepotColumn.DIVIDENDS})
+
+    assert response.headers["location"] == "/?sort=xirr&dir=desc&hide=dividends&closed=1"
+
+
+def test_switch_for_closed_positions_keeps_the_hidden_columns_and_puts_them_in_the_address(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    page = _page(valuation_client, "/?sort=gain_pct&dir=desc&hide=realized")
+
+    switch = re.search(r'<a class="switch"[^>]*>', page)
+    assert switch is not None
+    assert 'href="/?sort=gain_pct&amp;dir=desc&amp;hide=realized&amp;closed=1"' in switch.group(0)
+    assert 'hx-push-url="true"' in switch.group(0)

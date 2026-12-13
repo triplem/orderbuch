@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Any, cast
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, FastAPI, Form, HTTPException, Request
+from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -94,18 +94,25 @@ class DepotView:
 
     sort: DepotColumn
     descending: bool
+    hidden: frozenset[DepotColumn]
     closed: bool
 
 
-_DEFAULT_VIEW = DepotView(DepotColumn.NAME, descending=False, closed=False)
+_DEFAULT_VIEW = DepotView(DepotColumn.NAME, descending=False, hidden=frozenset(), closed=False)
 # The values FastAPI took as true when closed was a bool, so old addresses keep working.
 _TRUE = frozenset({"1", "true", "on", "yes"})
 
 
-def parse_view(sort: str, dir: str, closed: str) -> DepotView:
-    """An unknown value falls back to the default view, so an old or edited address opens."""
+def parse_view(sort: str, dir: str, hide: str, closed: str) -> DepotView:
+    """An unknown value falls back to the default view, so an old or edited address opens.
+
+    The name cannot be hidden, since it is all that tells the rows apart.
+    """
     column = DepotColumn(sort) if sort in DepotColumn else _DEFAULT_VIEW.sort
-    return DepotView(column, descending=dir == "desc", closed=closed.lower() in _TRUE)
+    hidden = frozenset(DepotColumn(v) for v in hide.split(",") if v in DepotColumn) - {
+        DepotColumn.NAME
+    }
+    return DepotView(column, dir == "desc", hidden, closed=closed.lower() in _TRUE)
 
 
 def depot_url(view: DepotView, **change: Any) -> str:
@@ -114,27 +121,23 @@ def depot_url(view: DepotView, **change: Any) -> str:
     params: dict[str, str] = {}
     if (target.sort, target.descending) != (_DEFAULT_VIEW.sort, _DEFAULT_VIEW.descending):
         params |= {"sort": target.sort.value, "dir": "desc" if target.descending else "asc"}
+    if target.hidden:
+        params["hide"] = ",".join(c.value for c in DepotColumn if c in target.hidden)
     if target.closed:
         params["closed"] = "1"
-    return f"/?{urlencode(params)}" if params else "/"
+    # A bare comma keeps the hidden columns readable in the address bar and in a bookmark.
+    return f"/?{urlencode(params, safe=',')}" if params else "/"
 
 
 _TEMPLATES.env.globals["DepotColumn"] = DepotColumn
 _TEMPLATES.env.globals["depot_url"] = depot_url
 
 
-@router.get("/")
-def depot_page(
-    request: Request,
-    sort: str = "",
-    dir: str = "",
-    closed: str = "",
-) -> HTMLResponse:
-    """The whole page, or only the table when a heading or the switch swaps it.
+def _depot_response(request: Request, view: DepotView) -> HTMLResponse:
+    """The whole page, or only the table when a heading, the switch or the menu swaps it.
 
     When htmx restores a view it no longer holds, it needs the whole page.
     """
-    view = parse_view(sort, dir, closed)
     swap = _is_htmx(request) and "HX-History-Restore-Request" not in request.headers
     depot = _orderbook(request).depot(
         include_closed=view.closed, sort=view.sort, descending=view.descending
@@ -145,6 +148,30 @@ def depot_page(
     )
     # The same address answers with a table or a page, so a cache must not mix them up.
     response.headers["Vary"] = "HX-Request"
+    return response
+
+
+@router.get("/")
+def depot_page(
+    request: Request,
+    sort: str = "",
+    dir: str = "",
+    hide: str = "",
+    closed: str = "",
+    show: Annotated[list[str] | None, Query()] = None,
+) -> Response:
+    """The depot in the view of its address.
+
+    The menu sends the columns it shows, since a browser sends only ticked boxes; the address
+    names the hidden ones instead, so that a new column of a later item shows in old bookmarks.
+    """
+    if show is None:
+        return _depot_response(request, parse_view(sort, dir, hide, closed))
+    view = parse_view(sort, dir, ",".join(c for c in DepotColumn if c not in show), closed)
+    if not _is_htmx(request):
+        return RedirectResponse(depot_url(view), status_code=303)
+    response = _depot_response(request, view)
+    response.headers["HX-Push-Url"] = depot_url(view)
     return response
 
 
