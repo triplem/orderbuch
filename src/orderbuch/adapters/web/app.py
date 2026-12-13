@@ -123,18 +123,11 @@ _TEMPLATES.env.globals["DepotColumn"] = DepotColumn
 _TEMPLATES.env.globals["depot_url"] = depot_url
 
 
-@router.get("/")
-def depot_page(
-    request: Request,
-    sort: str = "",
-    dir: str = "",
-    closed: str = "",
-) -> HTMLResponse:
+def _depot_response(request: Request, view: DepotView) -> HTMLResponse:
     """The whole page, or only the table when a heading or the switch swaps it.
 
     When htmx restores a view it no longer holds, it needs the whole page.
     """
-    view = parse_view(sort, dir, closed)
     swap = _is_htmx(request) and "HX-History-Restore-Request" not in request.headers
     depot = _orderbook(request).depot(
         include_closed=view.closed, sort=view.sort, descending=view.descending
@@ -146,6 +139,16 @@ def depot_page(
     # The same address answers with a table or a page, so a cache must not mix them up.
     response.headers["Vary"] = "HX-Request"
     return response
+
+
+@router.get("/")
+def depot_page(
+    request: Request,
+    sort: str = "",
+    dir: str = "",
+    closed: str = "",
+) -> HTMLResponse:
+    return _depot_response(request, parse_view(sort, dir, closed))
 
 
 @router.get("/purchases/new")
