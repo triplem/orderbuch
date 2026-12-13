@@ -338,7 +338,7 @@ def _two_positions() -> list[PositionValue]:
 
 
 def test_depot_sums_cost_market_and_gain_of_its_positions() -> None:
-    depot = value_depot(_two_positions())
+    depot = value_depot(_two_positions(), today=VALUATION_DAY)
 
     assert depot.cost == Decimal("2602.00")
     assert depot.market == Decimal("2850.00")
@@ -348,7 +348,7 @@ def test_depot_sums_cost_market_and_gain_of_its_positions() -> None:
 def test_depot_gain_pct_is_sum_of_gain_over_sum_of_cost_not_the_mean() -> None:
     positions = _two_positions()
 
-    depot = value_depot(positions)
+    depot = value_depot(positions, today=VALUATION_DAY)
 
     assert depot.gain_pct == Decimal("248.00") / Decimal("2602.00")
     assert round(depot.gain_pct * 100, 2) == Decimal("9.53")
@@ -358,7 +358,7 @@ def test_depot_gain_pct_is_sum_of_gain_over_sum_of_cost_not_the_mean() -> None:
 
 
 def test_depot_sorts_its_positions_by_name() -> None:
-    depot = value_depot(_two_positions())
+    depot = value_depot(_two_positions(), today=VALUATION_DAY)
 
     assert [p.security.name for p in depot.positions] == ["Beispiel-Aktie", "Welt-ETF"]
 
@@ -367,13 +367,13 @@ def test_depot_sorts_names_regardless_of_case() -> None:
     lower = Security(3, "US0378331005", "apfel AG", SecurityType.STOCK)
     positions = [*_two_positions(), value_position(lower, [STOCK_ORDER], [], today=VALUATION_DAY)]
 
-    depot = value_depot(positions)
+    depot = value_depot(positions, today=VALUATION_DAY)
 
     assert [p.security.name for p in depot.positions] == ["apfel AG", "Beispiel-Aktie", "Welt-ETF"]
 
 
 def test_empty_depot_has_zero_sums() -> None:
-    depot = value_depot([])
+    depot = value_depot([], today=VALUATION_DAY)
 
     assert depot.positions == []
     assert (depot.cost, depot.market, depot.gain, depot.gain_pct) == (Decimal(0),) * 4
@@ -388,7 +388,7 @@ def test_depot_values_only_the_open_shares_of_a_sold_position() -> None:
         value_position(EXAMPLE_STOCK, [STOCK_ORDER, rest], [], today=VALUATION_DAY),
     ]
 
-    depot = value_depot(positions)
+    depot = value_depot(positions, today=VALUATION_DAY)
 
     assert depot.cost == Decimal("360.60")
     assert depot.market == Decimal("390.00")
@@ -418,7 +418,7 @@ def _depot_with_a_closed_position() -> list[PositionValue]:
 
 
 def test_depot_sums_open_shares_and_the_realized_gain_of_every_position() -> None:
-    depot = value_depot(_depot_with_a_closed_position())
+    depot = value_depot(_depot_with_a_closed_position(), today=VALUATION_DAY)
 
     assert depot.cost == Decimal("1360.60")
     assert depot.market == Decimal("1290.00")
@@ -429,7 +429,7 @@ def test_depot_sums_open_shares_and_the_realized_gain_of_every_position() -> Non
 
 
 def test_depot_lists_the_closed_position_by_name() -> None:
-    depot = value_depot(_depot_with_a_closed_position())
+    depot = value_depot(_depot_with_a_closed_position(), today=VALUATION_DAY)
 
     assert [(p.security.name, p.closed) for p in depot.positions] == [
         ("Alt-Aktie", True),
@@ -439,8 +439,8 @@ def test_depot_lists_the_closed_position_by_name() -> None:
 
 
 def test_closed_position_changes_only_the_realized_sum_of_the_depot() -> None:
-    with_closed = value_depot(_depot_with_a_closed_position())
-    without = value_depot(_open_positions_after_the_sale())
+    with_closed = value_depot(_depot_with_a_closed_position(), today=VALUATION_DAY)
+    without = value_depot(_open_positions_after_the_sale(), today=VALUATION_DAY)
 
     sums = (with_closed.cost, with_closed.market, with_closed.gain, with_closed.gain_pct)
     assert sums == (without.cost, without.market, without.gain, without.gain_pct)
@@ -448,7 +448,7 @@ def test_closed_position_changes_only_the_realized_sum_of_the_depot() -> None:
 
 
 def test_empty_depot_has_no_realized_gain() -> None:
-    assert value_depot([]).realized == Decimal(0)
+    assert value_depot([], today=VALUATION_DAY).realized == Decimal(0)
 
 
 def _depot_of_ac_6() -> list[PositionValue]:
@@ -462,7 +462,7 @@ def _depot_of_ac_6() -> list[PositionValue]:
 
 
 def test_depot_sums_dividends_and_total_gain_of_ac_6() -> None:
-    depot = value_depot(_depot_of_ac_6())
+    depot = value_depot(_depot_of_ac_6(), today=VALUATION_DAY)
 
     assert depot.dividends == Decimal("10.60")
     assert depot.total_cost == Decimal("2602.00")
@@ -474,7 +474,7 @@ def test_depot_sums_dividends_and_total_gain_of_ac_6() -> None:
 def test_depot_total_pct_is_weighted_by_cost_not_the_mean() -> None:
     positions = _depot_of_ac_6()
 
-    depot = value_depot(positions)
+    depot = value_depot(positions, today=VALUATION_DAY)
 
     mean = sum((p.total_pct for p in positions), Decimal(0)) / 2
     assert round(mean * 100, 2) == Decimal("9.88")
@@ -482,7 +482,7 @@ def test_depot_total_pct_is_weighted_by_cost_not_the_mean() -> None:
 
 
 def test_depot_total_is_gain_plus_realized_plus_dividends() -> None:
-    depot = value_depot(_depot_of_ac_6())
+    depot = value_depot(_depot_of_ac_6(), today=VALUATION_DAY)
 
     assert depot.total_gain == depot.gain + depot.realized + depot.dividends
 
@@ -494,7 +494,7 @@ def test_closed_position_counts_in_the_dividends_and_totals_of_the_depot() -> No
         value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], [old_dividend], today=VALUATION_DAY),
     ]
 
-    depot = value_depot(positions)
+    depot = value_depot(positions, today=VALUATION_DAY)
 
     assert depot.dividends == Decimal("15.60")
     assert depot.total_cost == Decimal("3102.00")
@@ -503,7 +503,7 @@ def test_closed_position_counts_in_the_dividends_and_totals_of_the_depot() -> No
 
 
 def test_empty_depot_has_zero_totals() -> None:
-    depot = value_depot([])
+    depot = value_depot([], today=VALUATION_DAY)
 
     sums = (depot.dividends, depot.total_cost, depot.total_gain, depot.total_pct)
     assert sums == (Decimal(0),) * 4
@@ -588,3 +588,54 @@ def test_return_per_year_counts_the_market_value_on_the_valuation_day() -> None:
     assert on_valuation_day.xirr is not None
     assert a_year_later.xirr is not None
     assert a_year_later.xirr < on_valuation_day.xirr
+
+
+def _depot_of_ac_3() -> list[PositionValue]:
+    """Welt-ETF at the end of ext-0005, and Beispiel-Aktie bought 334 days ago."""
+    return [
+        value_position(
+            WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER], today=VALUATION_DAY
+        ),
+        value_position(EXAMPLE_STOCK, [APRIL_STOCK_ORDER], [], today=VALUATION_DAY),
+    ]
+
+
+def test_depot_return_per_year_comes_from_all_payments_of_ac_3() -> None:
+    positions = _depot_of_ac_3()
+
+    depot = value_depot(positions, today=VALUATION_DAY)
+
+    assert [p.xirr for p in depot.positions] == [None, Decimal("0.5911")]
+    assert depot.xirr == Decimal("0.2257")
+
+
+def test_depot_return_per_year_counts_the_market_value_on_the_valuation_day() -> None:
+    positions = _depot_of_ac_3()
+
+    a_year_later = value_depot(positions, today=date(2027, 3, 1))
+
+    assert a_year_later.xirr is not None
+    assert a_year_later.xirr < Decimal("0.2257")
+
+
+def test_depot_return_per_year_counts_the_payments_of_a_closed_position_as_in_ac_4() -> None:
+    stock = value_position(EXAMPLE_STOCK, [APRIL_STOCK_ORDER], [], today=VALUATION_DAY)
+    closed = _welt_etf_sold_on(VALUATION_DAY)
+
+    with_closed = value_depot([closed, stock], today=VALUATION_DAY)
+    without = value_depot([stock], today=VALUATION_DAY)
+
+    assert with_closed.xirr == Decimal("0.2340")
+    assert without.xirr is None
+
+
+def test_depot_with_a_position_sold_within_a_year_still_counts_its_payments() -> None:
+    stock = value_position(EXAMPLE_STOCK, [APRIL_STOCK_ORDER], [], today=VALUATION_DAY)
+
+    depot = value_depot([_welt_etf_sold_on(date(2026, 1, 15)), stock], today=VALUATION_DAY)
+
+    assert depot.xirr == Decimal("0.2404")
+
+
+def test_empty_depot_has_no_return_per_year() -> None:
+    assert value_depot([], today=VALUATION_DAY).xirr is None

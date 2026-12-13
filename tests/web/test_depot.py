@@ -3,7 +3,7 @@ import re
 from conftest import ORDER_1_FIELDS
 from fastapi.testclient import TestClient
 from test_dividends import DECEMBER, JUNE, _post_dividend
-from test_position import ORDER_2_FIELDS, _text
+from test_position import ORDER_2_FIELDS, _sell_the_rest, _text, _welt_etf_of_ext_0006
 from test_prices import AT_130
 from test_sales import _post_sale
 
@@ -12,7 +12,7 @@ DASH = "\N{EN DASH}"
 HX = {"HX-Request": "true"}
 HEADER = (
     "Wertpapier Stück Aktueller Kurs (€) Einstand (€) Marktwert (€) Gewinn (€) Gewinn (%)"
-    " Realisiert (€) Dividenden (€) Gesamt (€) Gesamt (%)"
+    " Realisiert (€) Dividenden (€) Gesamt (€) Gesamt (%) Rendite p. a. (%)"
 )
 
 # The second position of the wireframe, valued at its order price.
@@ -28,7 +28,7 @@ STOCK_FIELDS = ORDER_1_FIELDS | {
 
 STOCK_ROW = (
     f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00"
-    f" 0,00 0,00 {MINUS}100,00 {MINUS}10,00"
+    f" 0,00 0,00 {MINUS}100,00 {MINUS}10,00 {MINUS}5,77"
 )
 
 
@@ -59,8 +59,9 @@ def test_depot_shows_a_row_per_position_sorted_by_name_and_the_sum(client: TestC
     assert rows == [
         HEADER,
         STOCK_ROW,
-        "Welt-ETF ETF 15 130,00 manuell 1.602,00 1.950,00 348,00 21,72 0,00 0,00 348,00 21,72",
-        "Summe 2.602,00 2.850,00 248,00 9,53 0,00 0,00 248,00 9,53",
+        "Welt-ETF ETF 15 130,00 manuell 1.602,00 1.950,00 348,00 21,72 0,00 0,00 348,00 21,72"
+        " 12,52",
+        "Summe 2.602,00 2.850,00 248,00 9,53 0,00 0,00 248,00 9,53 5,48",
     ]
 
 
@@ -136,11 +137,13 @@ OLD_FIELDS = ORDER_1_FIELDS | {
 OLD_SALE = {"date": "2025-05-02", "quantity": "10", "price": "55,00", "costs": "0"}
 OPEN_ROWS = [
     STOCK_ROW,
-    "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 0,00 466,00 29,09",
-    f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 486,60 0,00 416,00 13,41",
+    "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 0,00 466,00 29,09 46,03",
+    # The return per year of the sum counts the payments of the Alt-Aktie, also when hidden.
+    f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 486,60 0,00 416,00 13,41 15,01",
 ]
 CLOSED_ROW = (
-    f"Alt-Aktie Aktie geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH} 50,00 0,00 50,00 10,00"
+    f"Alt-Aktie Aktie geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH}"
+    f" 50,00 0,00 50,00 10,00 {DASH}"
 )
 
 
@@ -215,7 +218,7 @@ def test_depot_of_only_closed_positions_offers_the_switch(client: TestClient) ->
     page = client.get("/").text
 
     assert "Noch keine Käufe erfasst." not in _text(page)
-    assert _rows(page) == [HEADER, "Summe 0,00 0,00 0,00 0,00 50,00 0,00 50,00 10,00"]
+    assert _rows(page) == [HEADER, f"Summe 0,00 0,00 0,00 0,00 50,00 0,00 50,00 10,00 {DASH}"]
     assert "Geschlossene Positionen einblenden" in page
 
 
@@ -238,8 +241,8 @@ def test_depot_shows_dividends_and_totals_of_wireframe_3(client: TestClient) -> 
     assert rows == [
         HEADER,
         STOCK_ROW,
-        "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 10,60 476,60 29,75",
-        f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 436,60 10,60 376,60 14,47",
+        "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 10,60 476,60 29,75 47,37",
+        f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 436,60 10,60 376,60 14,47 14,30",
     ]
 
 
@@ -258,3 +261,73 @@ def test_depot_says_how_the_total_is_computed(client: TestClient) -> None:
 
     assert "Gesamt (%) = Gesamt (€) / Einstand aller Käufe" in text
     assert "Gesamt (%) der Summe = Summe Gesamt / Summe Einstand aller Käufe" in text
+
+
+# The Beispiel-Aktie of ext-0006, bought 334 days before the valuation day.
+APRIL_STOCK_FIELDS = STOCK_FIELDS | {"date": "2025-04-01"}
+APRIL_STOCK_ROW = (
+    f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00"
+    f" 0,00 0,00 {MINUS}100,00 {MINUS}10,00 {DASH}"
+)
+
+
+def _depot_of_ac_3(client: TestClient) -> None:
+    """The depot of wireframe 2 of ext-0006 on the valuation day."""
+    _welt_etf_of_ext_0006(client)
+    assert client.post("/purchases", data=APRIL_STOCK_FIELDS).status_code == 303
+
+
+def test_depot_shows_the_return_per_year_of_wireframe_2_as_in_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_ac_3(valuation_client)
+
+    rows = _rows(valuation_client.get("/").text)
+
+    assert rows == [
+        HEADER,
+        APRIL_STOCK_ROW,
+        "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 10,60 476,60 29,75 59,11",
+        f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 436,60 10,60 376,60 14,47 22,57",
+    ]
+
+
+def test_return_per_year_of_the_depot_is_coloured_and_a_dash_is_not(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_ac_3(valuation_client)
+
+    page = valuation_client.get("/").text
+
+    assert 'class="pos">59,11<' in page
+    assert 'class="pos">22,57<' in page
+    assert f"<td>{DASH}</td></tr>" in page
+
+
+def test_depot_says_how_the_return_per_year_is_computed(valuation_client: TestClient) -> None:
+    _depot_of_ac_3(valuation_client)
+
+    text = _text(valuation_client.get("/").text)
+
+    assert "Rendite p. a. (%) der Summe = XIRR aus allen Zahlungen aller Positionen" in text
+    assert f"„{DASH}“: weniger als 365 Tage zwischen erster und letzter Zahlung" in text
+
+
+# The Welt-ETF sold completely on the valuation day, as in AC-4.
+CLOSED_ETF_ROW = (
+    f"Welt-ETF ETF geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH} 480,00 10,60 490,60 30,62 60,72"
+)
+AC_4_SUM = f"Summe 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00 480,00 10,60 390,60 15,01 23,40"
+
+
+def test_depot_counts_the_payments_of_a_hidden_closed_position_as_in_ac_4(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_ac_3(valuation_client)
+    _sell_the_rest(valuation_client, "2026-03-01")
+
+    hidden = _rows(valuation_client.get("/").text)
+    shown = _rows(valuation_client.get("/?closed=1").text)
+
+    assert hidden == [HEADER, APRIL_STOCK_ROW, AC_4_SUM]
+    assert shown == [HEADER, APRIL_STOCK_ROW, CLOSED_ETF_ROW, AC_4_SUM]

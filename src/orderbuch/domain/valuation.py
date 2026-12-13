@@ -173,13 +173,22 @@ class DepotValue:
     total_cost: Decimal
     total_gain: Decimal
     total_pct: Decimal
+    xirr: Decimal | None
 
 
-def value_depot(positions: Sequence[PositionValue]) -> DepotValue:
+def _position_flows(p: PositionValue, today: date) -> list[tuple[date, Decimal]]:
+    # The orders list every purchase, also one sold completely, so with the sales they are all
+    # trades of the position.
+    trades = [o.purchase for o in p.orders] + [sale.sale for sale in p.sales]
+    return cash_flows(trades, p.dividend_list, p.market or Decimal(0), today)
+
+
+def value_depot(positions: Sequence[PositionValue], *, today: date) -> DepotValue:
     """Sum the positions, sorted by name; the gains in percent are weighted by cost (ADR-0005).
 
     A closed position adds nothing to cost, market and gain, but counts in the realized gain,
-    the dividends and the totals.
+    the dividends, the totals and the return per year. That return comes from the payments of
+    all positions together, not from the mean of their returns.
     """
     ordered = sorted(positions, key=lambda p: p.security.name.casefold())
     cost = sum((p.cost for p in ordered), Decimal(0))
@@ -202,4 +211,5 @@ def value_depot(positions: Sequence[PositionValue]) -> DepotValue:
         total_cost=total_cost,
         total_gain=total_gain,
         total_pct=total_gain / total_cost if total_cost else Decimal(0),
+        xirr=xirr([flow for p in ordered for flow in _position_flows(p, today)]),
     )
