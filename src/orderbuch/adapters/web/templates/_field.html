@@ -1,11 +1,12 @@
 {% macro field(name, label, errors, value="", type="text", attrs="") -%}
 {#- A browser shows type="date" in its own language, not in that of the page (ext-0009). #}
+{#- attrs is written unescaped: pass only fixed strings of a template, never an input. #}
 {%- set placeholder = "TT.MM.JJJJ" if type == "date" else "" %}
 {%- set type = "text" if type == "date" else type %}
 <div class="row">
   <label for="{{ name }}">{{ label }}</label>
   <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}
-         {%- if name in errors %} class="err" aria-invalid="true"{% endif %} {{ attrs }}>
+         {%- if name in errors %} class="err" aria-invalid="true"{% endif %} {{ attrs|safe }}>
 </div>
 {%- if name in errors %}
 <p class="msg">{{ errors[name] }}</p>
