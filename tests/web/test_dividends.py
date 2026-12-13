@@ -202,7 +202,7 @@ def test_edit_page_shows_the_filled_form_of_wireframe_2(client: TestClient) -> N
     assert 'id="dividend-form"' in page
     assert 'action="/dividends/1/edit"' in page
     assert 'hx-post="/dividends/1/edit"' in page
-    assert 'value="2025-06-15"' in page
+    assert 'value="15.06.2025"' in page
     assert 'value="8,50"' in page
     assert 'value="Halbjahr"' in page
     assert 'href="/positions/1"' in page

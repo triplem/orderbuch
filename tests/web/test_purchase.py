@@ -1,3 +1,5 @@
+import re
+
 from conftest import ORDER_1_FIELDS
 from fastapi.testclient import TestClient
 
@@ -34,6 +36,16 @@ def test_purchase_page_shows_the_form(client: TestClient) -> None:
     assert 'name="note"' in page
     assert "Neues Wertpapier" in page
     assert "/static/htmx.min.js" in page
+
+
+def test_quantity_hints_at_whole_shares_and_no_attribute_is_escaped(client: TestClient) -> None:
+    page = client.get("/purchases/new").text
+
+    quantity = re.search(r'<input id="quantity"[^>]*>', page)
+    assert quantity is not None
+    assert 'inputmode="numeric"' in quantity.group(0)
+    assert 'placeholder="ganze Zahl"' in quantity.group(0)
+    assert "&#34;" not in page
 
 
 def test_new_security_fragment_has_name_type_isin(client: TestClient) -> None:

@@ -225,6 +225,34 @@ def test_depot_of_only_closed_positions_offers_the_switch(client: TestClient) ->
     assert "Geschlossene Positionen einblenden" in page
 
 
+def test_depot_of_a_closed_position_without_gain_but_with_a_dividend_shows_its_table(
+    client: TestClient,
+) -> None:
+    assert client.post("/purchases", data=OLD_FIELDS).status_code == 303
+    dividend = {"date": "2025-03-01", "amount": "5,00", "note": ""}
+    assert _post_dividend(client, dividend) == "/positions/1"
+    sale = OLD_SALE | {"price": "50,00"}
+    assert client.post("/positions/1/sales", data=sale).status_code == 303
+
+    page = client.get("/").text
+
+    assert "Noch keine Käufe erfasst." not in _text(page)
+    assert _rows(page) == [HEADER, f"Summe 0,00 0,00 0,00 0,00 0,00 5,00 5,00 1,00 {DASH}"]
+    assert "Geschlossene Positionen einblenden" in page
+
+
+def test_depot_of_a_security_without_orders_invites_the_first_purchase(
+    client: TestClient,
+) -> None:
+    assert client.post("/purchases", data=OLD_FIELDS).status_code == 303
+    assert client.post("/orders/1/delete").status_code == 303
+
+    page = client.get("/").text
+
+    assert "<table" not in page
+    assert "Noch keine Käufe erfasst." in _text(page)
+
+
 def _depot_of_ac_6(client: TestClient) -> str:
     """Welt-ETF after the sale with both dividends of the intent, and Beispiel-Aktie."""
     for fields in (ORDER_1_FIELDS, ORDER_2_FIELDS, STOCK_FIELDS):
