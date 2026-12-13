@@ -68,11 +68,19 @@ def _newest_first(trades: Sequence[Trade]) -> list[Trade]:
     return sorted(reversed(trades), key=lambda p: p.date, reverse=True)
 
 
-def current_price(manual: Sequence[ManualPrice], trades: Sequence[Trade]) -> PricePoint | None:
-    """The newest of the manual prices and the order price; a manual price wins its day."""
-    candidates = [PricePoint(m.date, m.price, PriceOrigin.MANUAL) for m in manual]
-    if trades:
-        newest = _newest_first(trades)[0]
+def current_price(
+    manual: Sequence[ManualPrice], trades: Sequence[Trade], as_of: date
+) -> PricePoint | None:
+    """The newest of the manual prices and the order price up to as_of; a manual price wins its day.
+
+    Prices after as_of are not known yet on that day, so a past day is valued as it was then.
+    """
+    candidates = [
+        PricePoint(m.date, m.price, PriceOrigin.MANUAL) for m in manual if m.date <= as_of
+    ]
+    known = [t for t in trades if t.date <= as_of]
+    if known:
+        newest = _newest_first(known)[0]
         candidates.append(PricePoint(newest.date, newest.price, PriceOrigin.ORDER))
     if not candidates:
         return None
@@ -124,7 +132,7 @@ def value_position(
     Nothing is rounded here (ADR-0005), and the gains in percent are weighted by cost. The
     return per year counts the market value on the day today.
     """
-    point = current_price(manual, trades)
+    point = current_price(manual, trades, today)
     if point is None or not trades:
         raise ValueError("Eine Position ohne Kauf hat keinen Wert.")
     allocation = allocate_fifo(trades)
