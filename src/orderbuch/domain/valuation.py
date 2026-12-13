@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from orderbuch.domain.fifo import OpenLot, RealizedSale, Uncovered, allocate_fifo
@@ -12,6 +13,7 @@ from orderbuch.domain.model import (
     Trade,
     TradeKind,
 )
+from orderbuch.domain.xirr import xirr
 
 
 @dataclass(frozen=True)
@@ -31,7 +33,8 @@ class PositionValue:
     """A position; cost, market and gain are those of its open shares.
 
     The total gain adds the realized gain and the dividends and is divided by the cost of all
-    purchases, so gain and base still match after a sale.
+    purchases, so gain and base still match after a sale. The return per year is None while
+    the payments span less than a year.
     """
 
     security: Security
@@ -51,6 +54,7 @@ class PositionValue:
     total_gain: Decimal
     total_pct: Decimal
     dividend_list: list[Dividend]
+    xirr: Decimal | None
 
 
 def order_cost(p: Trade) -> Decimal:
@@ -86,15 +90,38 @@ def _newest_dividends_first(dividends: Sequence[Dividend]) -> list[Dividend]:
     return sorted(dividends, key=lambda d: (d.date, d.id or 0), reverse=True)
 
 
+def cash_flows(
+    trades: Sequence[Trade], dividends: Sequence[Dividend], market_value: Decimal, today: date
+) -> list[tuple[date, Decimal]]:
+    """The payments of a position by date, as the investor sees them.
+
+    The market value counts as a sale of the open shares today; a closed position has none,
+    so its payments end with its last sale.
+    """
+    flows = [
+        (t.date, -order_cost(t) if t.kind is TradeKind.BUY else t.quantity * t.price - t.costs)
+        for t in trades
+    ]
+    flows += [(d.date, d.amount) for d in dividends]
+    flows.sort(key=lambda flow: flow[0])
+    held = sum(t.quantity if t.kind is TradeKind.BUY else -t.quantity for t in trades)
+    if held:
+        flows.append((today, market_value))
+    return flows
+
+
 def value_position(
     s: Security,
     trades: Sequence[Trade],
     manual: Sequence[ManualPrice],
     dividends: Sequence[Dividend] = (),
+    *,
+    today: date,
 ) -> PositionValue:
     """Value the open shares of a security at its current price and sum its realized gains.
 
-    Nothing is rounded here (ADR-0005), and the gains in percent are weighted by cost.
+    Nothing is rounded here (ADR-0005), and the gains in percent are weighted by cost. The
+    return per year counts the market value on the day today.
     """
     point = current_price(manual, trades)
     if point is None or not trades:
@@ -130,6 +157,7 @@ def value_position(
         total_gain=total_gain,
         total_pct=total_gain / total_cost,
         dividend_list=_newest_dividends_first(dividends),
+        xirr=xirr(cash_flows(trades, dividends, market or Decimal(0), today)),
     )
 
 

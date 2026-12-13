@@ -248,7 +248,7 @@ class Orderbook:
         # A security without purchases holds nothing, and value_position cannot value it.
         if not trades:
             return None
-        return value_position(security, trades, manual, dividends)
+        return value_position(security, trades, manual, dividends, today=self._clock.today())
 
     def depot(self, include_closed: bool = False) -> DepotValue:
         """Value every position; closed ones are listed on request but always summed."""
@@ -264,7 +264,10 @@ class Orderbook:
                 if s.id is not None
             ]
         # A security without purchases holds nothing, and value_position cannot value it.
-        depot = value_depot([value_position(s, p, m, d) for s, p, m, d in holdings if p])
+        today = self._clock.today()
+        depot = value_depot(
+            [value_position(s, p, m, d, today=today) for s, p, m, d in holdings if p]
+        )
         if include_closed:
             return depot
         return replace(depot, positions=[p for p in depot.positions if not p.closed])
