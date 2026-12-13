@@ -12,11 +12,16 @@ from orderbuch.application.orderbook import Orderbook
 from orderbuch.domain.model import PurchaseForm, SaleForm
 
 TODAY = date(2026, 12, 8)
+# The valuation day of the examples of ext-0006; their returns per year hold only on this day.
+VALUATION_DAY = date(2026, 3, 1)
 
 
 class FixedClock:
+    def __init__(self, day: date = TODAY) -> None:
+        self._day = day
+
     def today(self) -> date:
-        return TODAY
+        return self._day
 
 
 # Order 1 of the example in the intent, for a new security.
@@ -83,12 +88,22 @@ def connection(tmp_path: Path) -> Iterator[Connection]:
     conn.close()
 
 
+def _orderbook(connection: Connection, day: date) -> Orderbook:
+    factory: Callable[[], SqliteUnitOfWork] = lambda: SqliteUnitOfWork(connection)  # noqa: E731 - a one-line factory reads clearer than a def
+    return Orderbook(factory, FixedClock(day))
+
+
 @pytest.fixture
 def orderbook(connection: Connection) -> Orderbook:
-    factory: Callable[[], SqliteUnitOfWork] = lambda: SqliteUnitOfWork(connection)  # noqa: E731 - a one-line factory reads clearer than a def
-    return Orderbook(factory, FixedClock())
+    return _orderbook(connection, TODAY)
 
 
 @pytest.fixture
 def client(orderbook: Orderbook) -> TestClient:
     return TestClient(create_app(orderbook), follow_redirects=False)
+
+
+@pytest.fixture
+def valuation_client(connection: Connection) -> TestClient:
+    """A client whose clock stands on the valuation day of ext-0006."""
+    return TestClient(create_app(_orderbook(connection, VALUATION_DAY)), follow_redirects=False)

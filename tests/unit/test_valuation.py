@@ -16,6 +16,7 @@ from orderbuch.domain.model import (
 )
 from orderbuch.domain.valuation import (
     PositionValue,
+    cash_flows,
     current_price,
     order_cost,
     value_depot,
@@ -33,6 +34,8 @@ ORDER_2 = Trade(
 PRICE = Decimal("130.00")
 # The price of AC-6 and AC-7.
 AT_130 = ManualPrice(1, date(2026, 12, 5), PRICE)
+# The valuation day of the examples of ext-0006.
+VALUATION_DAY = date(2026, 3, 1)
 
 
 def test_cost_of_an_order_is_quantity_times_price_plus_costs() -> None:
@@ -136,7 +139,7 @@ def test_value_of_an_order_with_a_loss_is_negative() -> None:
 
 
 def test_value_of_the_position_at_130() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], today=VALUATION_DAY)
 
     assert position.security == WELT_ETF
     assert position.quantity == 15
@@ -149,14 +152,14 @@ def test_value_of_the_position_at_130() -> None:
 
 
 def test_position_gain_pct_is_weighted_by_cost_not_the_mean_of_the_orders() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], today=VALUATION_DAY)
 
     mean = sum((o.gain_pct for o in position.orders if o.gain_pct is not None), Decimal(0)) / 2
     assert position.gain_pct != mean
 
 
 def test_position_without_manual_price_uses_the_newest_order() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [], today=VALUATION_DAY)
 
     assert position.price == PricePoint(date(2025, 8, 1), Decimal("120.00"), PriceOrigin.ORDER)
     assert position.market == Decimal("1800.00")
@@ -164,7 +167,7 @@ def test_position_without_manual_price_uses_the_newest_order() -> None:
 
 
 def test_position_lists_its_orders_newest_first() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], today=VALUATION_DAY)
 
     assert [o.purchase for o in position.orders] == [ORDER_2, ORDER_1]
     assert [o.market for o in position.orders] == [Decimal("650.00"), Decimal("1300.00")]
@@ -172,7 +175,7 @@ def test_position_lists_its_orders_newest_first() -> None:
 
 def test_position_without_orders_cannot_be_valued() -> None:
     with pytest.raises(ValueError, match="Kauf"):
-        value_position(WELT_ETF, [], [AT_130])
+        value_position(WELT_ETF, [], [AT_130], today=VALUATION_DAY)
 
 
 SALE = Trade(
@@ -181,7 +184,7 @@ SALE = Trade(
 
 
 def test_position_after_the_sale_values_only_the_open_shares() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], today=VALUATION_DAY)
 
     assert position.quantity == 3
     assert position.avg_cost == Decimal("120.20")
@@ -195,7 +198,7 @@ def test_position_after_the_sale_values_only_the_open_shares() -> None:
 
 
 def test_position_after_the_sale_lists_the_sale_with_its_gain() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], today=VALUATION_DAY)
 
     [sale] = position.sales
     assert sale.sale == SALE
@@ -207,7 +210,7 @@ def test_position_after_the_sale_lists_the_sale_with_its_gain() -> None:
 
 
 def test_purchase_orders_after_the_sale_show_their_sold_and_open_shares() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], today=VALUATION_DAY)
 
     order_2, order_1 = position.orders
     assert (order_2.purchase, order_2.sold) == (ORDER_2, 2)
@@ -232,7 +235,9 @@ def test_position_sold_completely_is_closed_and_keeps_its_realized_gain() -> Non
         4, 1, TradeKind.SELL, date(2025, 11, 1), 3, Decimal("130.00"), Decimal(0), None, None
     )
 
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE, rest], [AT_130])
+    position = value_position(
+        WELT_ETF, [ORDER_1, ORDER_2, SALE, rest], [AT_130], today=VALUATION_DAY
+    )
 
     assert position.closed
     assert position.quantity == 0
@@ -243,7 +248,7 @@ def test_position_sold_completely_is_closed_and_keeps_its_realized_gain() -> Non
 
 def test_position_with_an_uncovered_sale_cannot_be_valued() -> None:
     with pytest.raises(ValueError, match="gedeckt"):
-        value_position(WELT_ETF, [ORDER_1, SALE], [AT_130])
+        value_position(WELT_ETF, [ORDER_1, SALE], [AT_130], today=VALUATION_DAY)
 
 
 def test_current_price_is_the_sale_price_when_the_sale_is_the_newest_order() -> None:
@@ -253,7 +258,7 @@ def test_current_price_is_the_sale_price_when_the_sale_is_the_newest_order() -> 
 
 
 def test_position_without_manual_price_is_valued_at_the_sale_price() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [], today=VALUATION_DAY)
 
     assert position.price == PricePoint(date(2025, 10, 1), Decimal("140.00"), PriceOrigin.ORDER)
     assert position.market == Decimal("420.00")
@@ -265,7 +270,9 @@ DECEMBER = Dividend(2, 1, date(2025, 12, 15), Decimal("2.10"), None)
 
 
 def test_position_with_both_dividends_has_the_total_gain_of_the_intent() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER])
+    position = value_position(
+        WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER], today=VALUATION_DAY
+    )
 
     assert position.dividends == Decimal("10.60")
     assert position.total_cost == Decimal("1602.00")
@@ -275,7 +282,9 @@ def test_position_with_both_dividends_has_the_total_gain_of_the_intent() -> None
 
 
 def test_position_lists_its_dividends_newest_first() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], [JUNE, DECEMBER])
+    position = value_position(
+        WELT_ETF, [ORDER_1, ORDER_2], [AT_130], [JUNE, DECEMBER], today=VALUATION_DAY
+    )
 
     assert position.dividend_list == [DECEMBER, JUNE]
 
@@ -283,13 +292,13 @@ def test_position_lists_its_dividends_newest_first() -> None:
 def test_dividends_of_the_same_day_list_the_one_recorded_last_first() -> None:
     again = Dividend(3, 1, JUNE.date, Decimal("1.00"), None)
 
-    position = value_position(WELT_ETF, [ORDER_1], [], [again, JUNE])
+    position = value_position(WELT_ETF, [ORDER_1], [], [again, JUNE], today=VALUATION_DAY)
 
     assert position.dividend_list == [again, JUNE]
 
 
 def test_position_without_dividends_has_the_unrealized_gain_as_total() -> None:
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], [])
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], [], today=VALUATION_DAY)
 
     assert position.dividends == Decimal(0)
     assert position.dividend_list == []
@@ -303,7 +312,9 @@ def test_closed_position_totals_its_realized_gain_and_dividends() -> None:
         4, 1, TradeKind.SELL, date(2025, 11, 1), 3, Decimal("130.00"), Decimal(0), None, None
     )
 
-    position = value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE, rest], [AT_130], [JUNE])
+    position = value_position(
+        WELT_ETF, [ORDER_1, ORDER_2, SALE, rest], [AT_130], [JUNE], today=VALUATION_DAY
+    )
 
     assert position.closed
     assert position.gain == Decimal(0)
@@ -321,8 +332,8 @@ STOCK_ORDER = Trade(
 
 def _two_positions() -> list[PositionValue]:
     return [
-        value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130]),
-        value_position(EXAMPLE_STOCK, [STOCK_ORDER], []),
+        value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], today=VALUATION_DAY),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER], [], today=VALUATION_DAY),
     ]
 
 
@@ -354,7 +365,7 @@ def test_depot_sorts_its_positions_by_name() -> None:
 
 def test_depot_sorts_names_regardless_of_case() -> None:
     lower = Security(3, "US0378331005", "apfel AG", SecurityType.STOCK)
-    positions = [*_two_positions(), value_position(lower, [STOCK_ORDER], [])]
+    positions = [*_two_positions(), value_position(lower, [STOCK_ORDER], [], today=VALUATION_DAY)]
 
     depot = value_depot(positions)
 
@@ -373,8 +384,8 @@ def test_depot_values_only_the_open_shares_of_a_sold_position() -> None:
         5, 2, TradeKind.SELL, date(2025, 4, 1), 20, Decimal("50.00"), Decimal(0), None, None
     )
     positions = [
-        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130]),
-        value_position(EXAMPLE_STOCK, [STOCK_ORDER, rest], []),
+        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], today=VALUATION_DAY),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER, rest], [], today=VALUATION_DAY),
     ]
 
     depot = value_depot(positions)
@@ -394,15 +405,15 @@ OLD_SELL = Trade(
 
 def _open_positions_after_the_sale() -> list[PositionValue]:
     return [
-        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130]),
-        value_position(EXAMPLE_STOCK, [STOCK_ORDER], []),
+        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], today=VALUATION_DAY),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER], [], today=VALUATION_DAY),
     ]
 
 
 def _depot_with_a_closed_position() -> list[PositionValue]:
     return [
         *_open_positions_after_the_sale(),
-        value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], []),
+        value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], today=VALUATION_DAY),
     ]
 
 
@@ -443,8 +454,10 @@ def test_empty_depot_has_no_realized_gain() -> None:
 def _depot_of_ac_6() -> list[PositionValue]:
     """Welt-ETF after the sale with both dividends, and Beispiel-Aktie without dividends."""
     return [
-        value_position(WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER]),
-        value_position(EXAMPLE_STOCK, [STOCK_ORDER], []),
+        value_position(
+            WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER], today=VALUATION_DAY
+        ),
+        value_position(EXAMPLE_STOCK, [STOCK_ORDER], [], today=VALUATION_DAY),
     ]
 
 
@@ -478,7 +491,7 @@ def test_closed_position_counts_in_the_dividends_and_totals_of_the_depot() -> No
     old_dividend = Dividend(3, 4, date(2025, 4, 1), Decimal("5.00"), None)
     positions = [
         *_depot_of_ac_6(),
-        value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], [old_dividend]),
+        value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], [old_dividend], today=VALUATION_DAY),
     ]
 
     depot = value_depot(positions)
@@ -494,3 +507,84 @@ def test_empty_depot_has_zero_totals() -> None:
 
     sums = (depot.dividends, depot.total_cost, depot.total_gain, depot.total_pct)
     assert sums == (Decimal(0),) * 4
+
+
+def test_cash_flows_of_the_welt_etf_with_its_market_value() -> None:
+    flows = cash_flows([ORDER_1, ORDER_2, SALE], [JUNE, DECEMBER], Decimal("390.00"), VALUATION_DAY)
+
+    assert flows == [
+        (date(2025, 2, 1), Decimal("-1001.00")),
+        (date(2025, 6, 15), Decimal("8.50")),
+        (date(2025, 8, 1), Decimal("-601.00")),
+        (date(2025, 10, 1), Decimal("1678.00")),
+        (date(2025, 12, 15), Decimal("2.10")),
+        (VALUATION_DAY, Decimal("390.00")),
+    ]
+
+
+def test_cash_flows_of_a_closed_position_have_no_market_value() -> None:
+    rest = Trade(
+        4, 1, TradeKind.SELL, VALUATION_DAY, 3, Decimal("135.00"), Decimal("1.00"), None, None
+    )
+
+    flows = cash_flows([ORDER_1, ORDER_2, SALE, rest], [], Decimal(0), VALUATION_DAY)
+
+    assert flows == [
+        (date(2025, 2, 1), Decimal("-1001.00")),
+        (date(2025, 8, 1), Decimal("-601.00")),
+        (date(2025, 10, 1), Decimal("1678.00")),
+        (VALUATION_DAY, Decimal("404.00")),
+    ]
+
+
+def test_welt_etf_has_the_return_per_year_of_ac_1() -> None:
+    position = value_position(
+        WELT_ETF, [ORDER_1, ORDER_2, SALE], [AT_130], [JUNE, DECEMBER], today=VALUATION_DAY
+    )
+
+    assert position.xirr == Decimal("0.5911")
+
+
+# The Beispiel-Aktie of ext-0006: bought 334 days before the valuation day.
+APRIL_STOCK_ORDER = Trade(
+    8, 2, TradeKind.BUY, date(2025, 4, 1), 20, Decimal("45.00"), Decimal("100.00"), None, None
+)
+
+
+def test_position_held_less_than_a_year_has_no_return_per_year() -> None:
+    position = value_position(EXAMPLE_STOCK, [APRIL_STOCK_ORDER], [], today=VALUATION_DAY)
+
+    assert position.market == Decimal("900.00")
+    assert position.xirr is None
+
+
+def _welt_etf_sold_on(day: date) -> PositionValue:
+    rest = Trade(4, 1, TradeKind.SELL, day, 3, Decimal("135.00"), Decimal("1.00"), None, None)
+    trades = [ORDER_1, ORDER_2, SALE, rest]
+    return value_position(WELT_ETF, trades, [AT_130], [JUNE, DECEMBER], today=VALUATION_DAY)
+
+
+def test_closed_position_yields_its_return_up_to_the_last_sale() -> None:
+    position = _welt_etf_sold_on(VALUATION_DAY)
+
+    assert position.closed
+    assert position.xirr == Decimal("0.6072")
+
+
+def test_closed_position_sold_within_a_year_has_no_return_per_year() -> None:
+    position = _welt_etf_sold_on(date(2026, 1, 15))
+
+    assert position.closed
+    assert position.xirr is None
+
+
+def test_return_per_year_counts_the_market_value_on_the_valuation_day() -> None:
+    later = date(2027, 3, 1)
+    trades = [ORDER_1, ORDER_2, SALE]
+
+    on_valuation_day = value_position(WELT_ETF, trades, [AT_130], today=VALUATION_DAY)
+    a_year_later = value_position(WELT_ETF, trades, [AT_130], today=later)
+
+    assert on_valuation_day.xirr is not None
+    assert a_year_later.xirr is not None
+    assert a_year_later.xirr < on_valuation_day.xirr
