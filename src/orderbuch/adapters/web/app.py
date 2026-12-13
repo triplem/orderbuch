@@ -1,8 +1,10 @@
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -13,6 +15,7 @@ from pydantic import BaseModel
 from orderbuch.adapters.web.format import eur, pct
 from orderbuch.application.orderbook import Orderbook
 from orderbuch.domain.model import (
+    DepotColumn,
     Dividend,
     DividendForm,
     PurchaseForm,
@@ -85,12 +88,64 @@ def _purchase_response(
     return _TEMPLATES.TemplateResponse(request, template, context)
 
 
+@dataclass(frozen=True)
+class DepotView:
+    """What the address of the depot asks for."""
+
+    sort: DepotColumn
+    descending: bool
+    closed: bool
+
+
+_DEFAULT_VIEW = DepotView(DepotColumn.NAME, descending=False, closed=False)
+# The values FastAPI took as true when closed was a bool, so old addresses keep working.
+_TRUE = frozenset({"1", "true", "on", "yes"})
+
+
+def parse_view(sort: str, dir: str, closed: str) -> DepotView:
+    """An unknown value falls back to the default view, so an old or edited address opens."""
+    column = DepotColumn(sort) if sort in DepotColumn else _DEFAULT_VIEW.sort
+    return DepotView(column, descending=dir == "desc", closed=closed.lower() in _TRUE)
+
+
+def depot_url(view: DepotView, **change: Any) -> str:
+    """The address of the view with some values changed; values of the default view are left out."""
+    target = replace(view, **change)
+    params: dict[str, str] = {}
+    if (target.sort, target.descending) != (_DEFAULT_VIEW.sort, _DEFAULT_VIEW.descending):
+        params |= {"sort": target.sort.value, "dir": "desc" if target.descending else "asc"}
+    if target.closed:
+        params["closed"] = "1"
+    return f"/?{urlencode(params)}" if params else "/"
+
+
+_TEMPLATES.env.globals["DepotColumn"] = DepotColumn
+_TEMPLATES.env.globals["depot_url"] = depot_url
+
+
 @router.get("/")
-def depot_page(request: Request, closed: bool = False) -> HTMLResponse:
-    """The whole page, or only the table when the switch for closed positions swaps it."""
-    template = "_depot_table.html" if _is_htmx(request) else "depot.html"
-    context = {"depot": _orderbook(request).depot(include_closed=closed), "closed": closed}
-    return _TEMPLATES.TemplateResponse(request, template, context)
+def depot_page(
+    request: Request,
+    sort: str = "",
+    dir: str = "",
+    closed: str = "",
+) -> HTMLResponse:
+    """The whole page, or only the table when a heading or the switch swaps it.
+
+    When htmx restores a view it no longer holds, it needs the whole page.
+    """
+    view = parse_view(sort, dir, closed)
+    swap = _is_htmx(request) and "HX-History-Restore-Request" not in request.headers
+    depot = _orderbook(request).depot(
+        include_closed=view.closed, sort=view.sort, descending=view.descending
+    )
+    context = {"depot": depot, "view": view}
+    response = _TEMPLATES.TemplateResponse(
+        request, "_depot_table.html" if swap else "depot.html", context
+    )
+    # The same address answers with a table or a page, so a cache must not mix them up.
+    response.headers["Vary"] = "HX-Request"
+    return response
 
 
 @router.get("/purchases/new")

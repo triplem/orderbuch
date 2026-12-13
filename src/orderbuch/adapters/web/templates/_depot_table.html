@@ -1,10 +1,17 @@
 {% macro gain_class(value) %}{{ "pos" if value > 0 else "neg" if value < 0 else "" }}{% endmacro %}
 {% macro totals(value) %}<td class="{{ gain_class(value.dividends) }}">{{ value.dividends|eur }}</td><td class="{{ gain_class(value.total_gain) }}">{{ value.total_gain|eur }}</td><td class="{{ gain_class(value.total_gain) }}">{{ value.total_pct|pct }}</td>{% if value.xirr is none %}<td>{{ None|pct }}</td>{% else %}<td class="{{ gain_class(value.xirr) }}">{{ value.xirr|pct }}</td>{% endif %}{% endmacro %}
-{% set switch_href = "/" if closed else "/?closed=1" %}
+{% set switch_href = depot_url(view, closed=not view.closed) %}
+{% set headings = [
+  (DepotColumn.NAME, "Wertpapier"), (DepotColumn.QUANTITY, "Stück"), (DepotColumn.PRICE, "Aktueller Kurs (€)"),
+  (DepotColumn.COST, "Einstand (€)"), (DepotColumn.MARKET_VALUE, "Marktwert (€)"), (DepotColumn.GAIN, "Gewinn (€)"),
+  (DepotColumn.GAIN_PCT, "Gewinn (%)"), (DepotColumn.REALIZED, "Realisiert (€)"), (DepotColumn.DIVIDENDS, "Dividenden (€)"),
+  (DepotColumn.TOTAL_GAIN, "Gesamt (€)"), (DepotColumn.TOTAL_PCT, "Gesamt (%)"), (DepotColumn.XIRR, "Rendite p. a. (%)"),
+] %}
 <div id="depot-table">
-<p><a class="switch" role="switch" href="{{ switch_href }}" aria-checked="{{ "true" if closed else "false" }}" hx-get="{{ switch_href }}" hx-target="#depot-table" hx-swap="outerHTML">Geschlossene Positionen einblenden</a></p>
+<p><a class="switch" role="switch" href="{{ switch_href }}" aria-checked="{{ "true" if view.closed else "false" }}" hx-get="{{ switch_href }}" hx-target="#depot-table" hx-swap="outerHTML">Geschlossene Positionen einblenden</a></p>
 <table>
-  <tr><th>Wertpapier</th><th>Stück</th><th>Aktueller Kurs (€)</th><th>Einstand (€)</th><th>Marktwert (€)</th><th>Gewinn (€)</th><th>Gewinn (%)</th><th>Realisiert (€)</th><th>Dividenden (€)</th><th>Gesamt (€)</th><th>Gesamt (%)</th><th>Rendite p. a. (%)</th></tr>
+  {# A click on another heading sorts ascending by it, a click on the sorted one reverses it. #}
+  <tr>{% for column, label in headings %}{% set sorted = view.sort == column %}{% set href = depot_url(view, sort=column, descending=sorted and not view.descending) %}<th{% if sorted %} aria-sort="{{ "descending" if view.descending else "ascending" }}"{% endif %}><a href="{{ href }}" hx-get="{{ href }}" hx-target="#depot-table" hx-swap="outerHTML" hx-push-url="true">{{ label }}{% if sorted %} {{ "▼" if view.descending else "▲" }}{% endif %}</a></th>{% endfor %}</tr>
   {% for position in depot.positions %}
   {% set security = position.security %}
   {% set name %}<a href="/positions/{{ security.id }}">{{ security.name }}</a> <span class="tag">{{ "Aktie" if security.type == "STOCK" else "ETF" }}</span>{% endset %}

@@ -19,6 +19,23 @@ class PriceOrigin(StrEnum):
     ORDER = "ORDER"
 
 
+class DepotColumn(StrEnum):
+    """The columns of the depot in the order they are shown."""
+
+    NAME = "name"
+    QUANTITY = "quantity"
+    PRICE = "price"
+    COST = "cost"
+    MARKET_VALUE = "market_value"
+    GAIN = "gain"
+    GAIN_PCT = "gain_pct"
+    REALIZED = "realized"
+    DIVIDENDS = "dividends"
+    TOTAL_GAIN = "total_gain"
+    TOTAL_PCT = "total_pct"
+    XIRR = "xirr"
+
+
 @dataclass(frozen=True)
 class Security:
     id: int | None
