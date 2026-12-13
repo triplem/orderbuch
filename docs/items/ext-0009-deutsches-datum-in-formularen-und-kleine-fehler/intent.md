@@ -4,9 +4,9 @@ type: intent
 id: 'ext-0009'
 title: 'Deutsches Datum in Formularen und kleine Fehler'
 description: 'Alle Datumsfelder sind Textfelder im Format TT.MM.JJJJ, unabhängig von der Sprache des Browsers; dazu zwei kleine Fehler: Feldattribute werden nicht mehr escaped, und ein Depot nur aus geschlossenen Positionen zeigt seine Tabelle.'
-profile: small
+profile: full
 created: '2026-12-13T14:52:31+01:00'
-blast_radius: {files: 9, directories: 3, interfaces: [], schemas: [], complexity: low}
+blast_radius: {files: 10, directories: 4, interfaces: [], schemas: [], complexity: low}
 generated:
   by: 'agent/claude-code:claude-opus-5-5'
   at: '2026-12-13T15:05:00+01:00'
@@ -14,10 +14,6 @@ sources:
 - id: browser-test
   resource: Browsertest des Produktinhabers, 2026-12-13
   title: Datumsfelder erscheinen im US-Format
-paths:
-- src/orderbuch/adapters/web/app.py
-- src/orderbuch/adapters/web/templates/**
-- tests/web/**
 ---
 
 ## Goal
@@ -83,46 +79,15 @@ erfasst.“. Ohne jede Order steht weiter „Noch keine Käufe erfasst.“
 Nur die Oberfläche und eine Bedingung der Depotübersicht; Daten, Schema
 und Rechnung bleiben gleich.
 
-- **Dateien** (9 in 3 Verzeichnissen): `_field.html` und `depot.html`
+- **Dateien** (10 in 4 Verzeichnissen): `_field.html` und `depot.html`
   unter `adapters/web/templates/`, `adapters/web/app.py` (Vorbelegung,
-  leeres Depot), unter `tests/web/` ein neues `test_form_dates.py` sowie
-  `test_order_edit.py`, `test_dividends.py`, `test_prices.py`,
-  `test_purchase.py` und
+  leeres Depot), `application/orderbook.py` (Datum der Uhr für das
+  Kursformular), unter `tests/web/` ein neues `test_form_dates.py` sowie
+  `test_order_edit.py`, `test_dividends.py`, `test_purchase.py` und
   `test_depot.py`. Die fünf Formular-Templates bleiben unverändert, weil
   das Makro `field` das Datumsfeld baut.
+- **Profil:** voll, weil das Kursformular das Datum der Uhr braucht und
+  damit ein viertes Verzeichnis dazukommt (Produktinhaber, 2026-12-13).
 - **Schnittstellen:** keine; die Felder senden weiter `date` als Text.
 - **Schemata:** keine.
 - **Komplexität:** low. Personenbezogene Daten behandelt das Item nicht.
-
-## Approach
-
-- **Datum.** Das Makro `field` in `_field.html` gibt ein Feld mit
-  `type="date"` als `type="text"` mit `placeholder="TT.MM.JJJJ"` aus;
-  die fünf Formulare rufen es schon mit `type="date"` auf und bleiben
-  unverändert. `_parse_date` in `domain/validation.py` versteht
-  TT.MM.JJJJ und ISO schon und bleibt unverändert. Die Vorbelegung in
-  `app.py` nimmt `_german_date` statt `isoformat()`.
-- **Attribute.** `attrs` wird im Makro mit `|safe` ausgegeben; die Werte
-  stehen fest in den Templates und kommen nie aus einer Eingabe.
-- **Leeres Depot.** Ist die Liste der angezeigten Positionen leer, fragt
-  die Route `GET /` in `app.py` `Orderbook.depot(include_closed=True)`
-  und zeigt die Tabelle, sobald es dort eine Position gibt; die
-  Bedingung in `depot.html` nimmt diesen Wert statt `depot.realized`.
-  Domäne und Anwendung bleiben unverändert (Produktinhaber,
-  2026-12-13).
-- **Commits.** Jeder der drei Fixes kommt in einen eigenen Code-Commit
-  mit `Fixes:` für das Inkrement, das den Fehler gebracht hat; das
-  Inkrement ermittelt der Lauf aus `git log`.
-
-## Steps
-
-1. Tests zuerst in `tests/web/`: AC-1 bis AC-5. Bestehende Tests, die
-   `type="date"` oder ISO-Werte im Feld erwarten (`test_order_edit.py`,
-   `test_dividends.py`, `test_prices.py`), werden im selben Commit auf
-   das deutsche Format umgestellt. Sie scheitern, weil die Felder noch
-   `type="date"` und ISO-Werte haben.
-2. Code: Datumsfelder und Vorbelegung (AC-1 bis AC-3).
-3. Code: `attrs` ohne Escaping (AC-4).
-4. Code: Bedingung des leeren Depots (AC-5).
-5. Verifikation: Build grün; im Browser mit englischer Spracheinstellung
-   ein Datum eingeben und eine Order bearbeiten.
