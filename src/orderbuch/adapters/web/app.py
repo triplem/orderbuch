@@ -142,7 +142,11 @@ def _depot_response(request: Request, view: DepotView) -> HTMLResponse:
     depot = _orderbook(request).depot(
         include_closed=view.closed, sort=view.sort, descending=view.descending
     )
-    context = {"depot": depot, "view": view}
+    # Hidden closed positions still need the table and its switch; ask for them only if needed.
+    has_positions = bool(depot.positions) or bool(
+        _orderbook(request).depot(include_closed=True).positions
+    )
+    context = {"depot": depot, "view": view, "has_positions": has_positions}
     response = _TEMPLATES.TemplateResponse(
         request, "_depot_table.html" if swap else "depot.html", context
     )
