@@ -17,6 +17,11 @@
   <div><span>Dividenden</span><b class="{{ gain_class(position.dividends) }}">{{ position.dividends|eur }} €</b></div>
   <div><span>Einstand aller Käufe</span>{{ position.total_cost|eur }} €</div>
   <div><span>Gesamtgewinn</span><b class="{{ gain_class(position.total_gain) }}">{{ position.total_gain|eur }} € · {{ position.total_pct|pct }} %</b></div>
+  {% if position.xirr is none %}
+  <div><span>Rendite p. a.</span>–<span class="note">ab einem Jahr Haltedauer</span></div>
+  {% else %}
+  <div><span>Rendite p. a.</span><b class="{{ gain_class(position.xirr) }}">{{ position.xirr|pct }} %</b></div>
+  {% endif %}
 </div>
 <a class="btn" href="/positions/{{ security.id }}/sales/new">Verkauf erfassen</a>
 <a class="btn" href="/positions/{{ security.id }}/dividends/new">Dividende erfassen</a>
