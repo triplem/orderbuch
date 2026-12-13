@@ -203,6 +203,18 @@ def test_depot_with_closed_positions_shows_them_with_the_same_sums(
     )
 
 
+def test_depot_return_per_year_counts_hidden_closed_positions(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    _depot_with_a_closed_position(orderbook, purchase_form, sale_form)
+
+    hidden = orderbook.depot()
+    shown = orderbook.depot(include_closed=True)
+
+    # 13,85 % without the payments of the Alt-Aktie, all valued on the day of the clock.
+    assert hidden.xirr == shown.xirr == Decimal("0.1501")
+
+
 def _both_orders(orderbook: Orderbook, purchase_form: FormFactory) -> int:
     """Record orders 1 and 2 of the example in the intent and return the id of their security."""
     security_id = orderbook.record_purchase(purchase_form())
