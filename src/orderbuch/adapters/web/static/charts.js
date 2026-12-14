@@ -57,6 +57,70 @@
     });
   }
 
+  function ringChart(id, shares) {
+    const chart = chartOn(id);
+    if (!chart) {
+      return;
+    }
+    chart.setOption({
+      tooltip: {
+        trigger: "item",
+        formatter: function (p) {
+          // The share in percent is the one the server rounded, not the one ECharts computes.
+          const pct = p.data.pct.toLocaleString("de-DE", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+          return p.marker + p.name + ": " + money.format(p.value) + " (" + pct + " %)";
+        },
+      },
+      legend: { bottom: 0 },
+      series: [
+        {
+          type: "pie",
+          radius: ["40%", "70%"],
+          label: { formatter: "{b}" },
+          data: shares.map(function (s) {
+            return { name: s.label, value: s.value, pct: s.pct };
+          }),
+        },
+      ],
+    });
+  }
+
+  function gainChart(gains) {
+    const chart = chartOn("gain-chart");
+    if (!chart) {
+      return;
+    }
+    chart.setOption({
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: function (params) {
+          return params[0].marker + params[0].name + ": " + money.format(params[0].value);
+        },
+      },
+      xAxis: { type: "category", data: gains.map(function (g) { return g.label; }) },
+      yAxis: {
+        type: "value",
+        axisLabel: { formatter: function (value) { return money.format(value); } },
+      },
+      series: [
+        {
+          name: "Gesamtgewinn",
+          type: "bar",
+          data: gains.map(function (g) {
+            return {
+              value: g.value,
+              itemStyle: { color: g.value < 0 ? "#b3261e" : "#1b7a2b" },
+            };
+          }),
+        },
+      ],
+    });
+  }
+
   function render() {
     const source = document.getElementById("chart-data");
     if (!source || typeof echarts === "undefined") {
@@ -65,6 +129,15 @@
     const data = JSON.parse(source.textContent);
     if (data.history) {
       historyChart(data.history);
+    }
+    if (data.by_security) {
+      ringChart("security-chart", data.by_security);
+    }
+    if (data.by_type) {
+      ringChart("type-chart", data.by_type);
+    }
+    if (data.gains) {
+      gainChart(data.gains);
     }
   }
 
