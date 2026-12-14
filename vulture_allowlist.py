@@ -1,6 +1,7 @@
 # vulture cannot see entry points called from outside the code, such as
 # [project.scripts] or FastAPI routes; naming them here marks them used.
 from orderbuch.adapters.web.app import (
+    analysis_page,
     depot_page,
     dividend_delete_post,
     dividend_edit_page,
@@ -25,6 +26,7 @@ from orderbuch.main import main
 ENTRY_POINTS = (
     main,
     depot_page,
+    analysis_page,
     purchase_page,
     purchase_post,
     price_post,

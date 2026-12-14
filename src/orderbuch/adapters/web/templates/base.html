@@ -30,12 +30,14 @@
     .msg { grid-column: 2; font-size: .85rem; margin: -.25rem 0 0; }
     .tag { font-size: .75rem; border: 1px solid #999; border-radius: 3px; padding: 0 .3rem; color: #555; }
     .note { color: #666; font-size: .85rem; }
+    .chart { width: 100%; height: 22rem; }
   </style>
 </head>
 <body>
   <nav>
     <a href="/"{% if active == "depot" %} aria-current="page"{% endif %}>Depot</a>
     <a href="/purchases/new"{% if active == "purchase" %} aria-current="page"{% endif %}>Kauf erfassen</a>
+    <a href="/analysis"{% if active == "analysis" %} aria-current="page"{% endif %}>Auswertung</a>
   </nav>
   <main>{% block content %}{% endblock %}</main>
 </body>

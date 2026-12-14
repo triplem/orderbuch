@@ -34,10 +34,12 @@ ORDER_2 = Trade(
     2, 1, TradeKind.BUY, date(2025, 8, 1), 5, Decimal("120.00"), Decimal("1.00"), None, None
 )
 PRICE = Decimal("130.00")
-# The price of AC-6 and AC-7.
-AT_130 = ManualPrice(1, date(2026, 12, 5), PRICE)
 # The valuation day of the examples of ext-0006.
 VALUATION_DAY = date(2026, 3, 1)
+# The price of AC-6 and AC-7, on the valuation day: a price after it is not known yet then.
+AT_130 = ManualPrice(1, VALUATION_DAY, PRICE)
+# A day after every trade and price of the examples.
+LATER = date(2026, 12, 8)
 
 
 def test_cost_of_an_order_is_quantity_times_price_plus_costs() -> None:
@@ -60,7 +62,7 @@ def test_cost_keeps_full_precision() -> None:
 
 
 def test_current_price_without_manual_prices_is_the_price_of_the_newest_order() -> None:
-    assert current_price([], [ORDER_2, ORDER_1]) == PricePoint(
+    assert current_price([], [ORDER_2, ORDER_1], as_of=LATER) == PricePoint(
         date(2025, 8, 1), Decimal("120.00"), PriceOrigin.ORDER
     )
 
@@ -70,28 +72,28 @@ def test_current_price_on_the_same_day_is_the_order_recorded_last() -> None:
         3, 1, TradeKind.BUY, date(2025, 8, 1), 1, Decimal("121.50"), Decimal(0), None, None
     )
 
-    point = current_price([], [ORDER_1, ORDER_2, later])
+    point = current_price([], [ORDER_1, ORDER_2, later], as_of=LATER)
 
     assert point is not None
     assert point.price == Decimal("121.50")
 
 
 def test_current_price_without_orders_is_none() -> None:
-    assert current_price([], []) is None
+    assert current_price([], [], as_of=LATER) is None
 
 
 def test_current_price_is_the_manual_price_with_the_newest_date() -> None:
-    older = ManualPrice(1, date(2026, 11, 1), Decimal("125.00"))
+    older = ManualPrice(1, date(2026, 2, 1), Decimal("125.00"))
 
-    assert current_price([AT_130, older], [ORDER_1, ORDER_2]) == PricePoint(
-        date(2026, 12, 5), PRICE, PriceOrigin.MANUAL
+    assert current_price([AT_130, older], [ORDER_1, ORDER_2], as_of=LATER) == PricePoint(
+        VALUATION_DAY, PRICE, PriceOrigin.MANUAL
     )
 
 
 def test_manual_price_beats_the_order_price_of_the_same_day() -> None:
     same_day = ManualPrice(1, ORDER_2.date, Decimal("118.00"))
 
-    assert current_price([same_day], [ORDER_1, ORDER_2]) == PricePoint(
+    assert current_price([same_day], [ORDER_1, ORDER_2], as_of=LATER) == PricePoint(
         ORDER_2.date, Decimal("118.00"), PriceOrigin.MANUAL
     )
 
@@ -99,13 +101,43 @@ def test_manual_price_beats_the_order_price_of_the_same_day() -> None:
 def test_later_order_price_beats_an_older_manual_price() -> None:
     older = ManualPrice(1, date(2025, 3, 1), Decimal("105.00"))
 
-    assert current_price([older], [ORDER_1, ORDER_2]) == PricePoint(
+    assert current_price([older], [ORDER_1, ORDER_2], as_of=LATER) == PricePoint(
         ORDER_2.date, Decimal("120.00"), PriceOrigin.ORDER
     )
 
 
 def test_manual_price_without_orders_is_the_current_price() -> None:
-    assert current_price([AT_130], []) == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUAL)
+    assert current_price([AT_130], [], as_of=LATER) == PricePoint(
+        VALUATION_DAY, PRICE, PriceOrigin.MANUAL
+    )
+
+
+def test_current_price_before_a_manual_price_is_the_newest_order_up_to_that_day() -> None:
+    assert current_price([AT_130], [ORDER_1, ORDER_2], as_of=date(2026, 2, 28)) == PricePoint(
+        date(2025, 8, 1), Decimal("120.00"), PriceOrigin.ORDER
+    )
+
+
+def test_current_price_on_the_day_of_a_manual_price_is_that_price() -> None:
+    assert current_price([AT_130], [ORDER_1, ORDER_2], as_of=VALUATION_DAY) == PricePoint(
+        VALUATION_DAY, PRICE, PriceOrigin.MANUAL
+    )
+
+
+def test_current_price_after_a_manual_price_is_that_price() -> None:
+    assert current_price([AT_130], [ORDER_1, ORDER_2], as_of=date(2026, 3, 2)) == PricePoint(
+        VALUATION_DAY, PRICE, PriceOrigin.MANUAL
+    )
+
+
+def test_current_price_ignores_orders_after_the_day() -> None:
+    assert current_price([], [ORDER_1, ORDER_2], as_of=date(2025, 7, 31)) == PricePoint(
+        date(2025, 2, 1), Decimal("100.00"), PriceOrigin.ORDER
+    )
+
+
+def test_current_price_before_every_order_and_price_is_none() -> None:
+    assert current_price([AT_130], [ORDER_1], as_of=date(2025, 1, 31)) is None
 
 
 def _unsold(p: Trade) -> OpenLot:
@@ -150,7 +182,7 @@ def test_value_of_the_position_at_130() -> None:
     assert position.market == Decimal("1950.00")
     assert position.gain == Decimal("348.00")
     assert position.gain_pct == Decimal("348.00") / Decimal("1602.00")
-    assert position.price == PricePoint(date(2026, 12, 5), PRICE, PriceOrigin.MANUAL)
+    assert position.price == PricePoint(VALUATION_DAY, PRICE, PriceOrigin.MANUAL)
 
 
 def test_position_gain_pct_is_weighted_by_cost_not_the_mean_of_the_orders() -> None:
@@ -254,7 +286,7 @@ def test_position_with_an_uncovered_sale_cannot_be_valued() -> None:
 
 
 def test_current_price_is_the_sale_price_when_the_sale_is_the_newest_order() -> None:
-    assert current_price([], [ORDER_1, ORDER_2, SALE]) == PricePoint(
+    assert current_price([], [ORDER_1, ORDER_2, SALE], as_of=LATER) == PricePoint(
         date(2025, 10, 1), Decimal("140.00"), PriceOrigin.ORDER
     )
 
