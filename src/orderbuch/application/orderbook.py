@@ -33,6 +33,8 @@ from orderbuch.domain.validation import (
 from orderbuch.domain.valuation import (
     DepotValue,
     PositionValue,
+    Share,
+    allocation,
     sort_positions,
     value_depot,
     value_position,
@@ -41,9 +43,12 @@ from orderbuch.domain.valuation import (
 
 @dataclass(frozen=True)
 class Analysis:
-    """The series of the page Auswertung."""
+    """The series of the page Auswertung; gains lists every position, largest total gain first."""
 
     history: list[HistoryPoint]
+    by_security: list[Share]
+    by_type: list[Share]
+    gains: list[PositionValue]
 
 
 @dataclass(frozen=True)
@@ -303,7 +308,10 @@ class Orderbook:
         return replace(depot, positions=sort_positions(shown, sort, descending))
 
     def analysis(self) -> Analysis | None:
-        """The history of the depot; None while no order is recorded."""
+        """The history, the allocation and the gains of the depot; None while no order is recorded.
+
+        The gains include closed positions, which have made or lost money too (AC-4).
+        """
         with self._uow_factory() as uow:
             holdings = [
                 SecurityData(s, uow.trades.for_security(s.id), uow.prices.for_security(s.id))
@@ -311,4 +319,12 @@ class Orderbook:
                 if s.id is not None
             ]
         history = depot_history(holdings, self._clock.today())
-        return Analysis(history) if history else None
+        if not history:
+            return None
+        positions = self.depot(include_closed=True).positions
+        return Analysis(
+            history,
+            by_security=allocation(positions, "security"),
+            by_type=allocation(positions, "type"),
+            gains=sort_positions(positions, DepotColumn.TOTAL_GAIN, descending=True),
+        )

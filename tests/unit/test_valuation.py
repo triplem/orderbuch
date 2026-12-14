@@ -17,6 +17,8 @@ from orderbuch.domain.model import (
 )
 from orderbuch.domain.valuation import (
     PositionValue,
+    Share,
+    allocation,
     cash_flows,
     current_price,
     order_cost,
@@ -780,3 +782,45 @@ def test_sort_positions_keeps_the_list_it_sorts() -> None:
     sort_positions(positions, DepotColumn.GAIN, descending=True)
 
     assert [p.security.name for p in positions] == [W, B, A]
+
+
+def test_allocation_by_security_has_the_shares_of_ac_3_without_the_closed_position() -> None:
+    shares = allocation(_depot_with_a_closed_position(), "security")
+
+    assert shares == [
+        Share("Beispiel-Aktie", Decimal("900.00"), Decimal("69.77")),
+        Share("Welt-ETF", Decimal("390.00"), Decimal("30.23")),
+    ]
+    assert sum(s.pct for s in shares) == Decimal("100.00")
+
+
+def test_allocation_by_type_has_the_shares_of_ac_3_without_the_closed_position() -> None:
+    shares = allocation(_depot_with_a_closed_position(), "type")
+
+    assert shares == [
+        Share("Aktie", Decimal("900.00"), Decimal("69.77")),
+        Share("ETF", Decimal("390.00"), Decimal("30.23")),
+    ]
+    assert sum(s.pct for s in shares) == Decimal("100.00")
+
+
+def test_allocation_by_type_sums_the_positions_of_one_type() -> None:
+    other_stock = Security(5, "US5949181045", "Zweit-Aktie", SecurityType.STOCK)
+    positions = [
+        *_depot_with_a_closed_position(),
+        value_position(other_stock, [STOCK_ORDER], [], today=VALUATION_DAY),
+    ]
+
+    shares = allocation(positions, "type")
+
+    assert [(s.label, s.value, s.pct) for s in shares] == [
+        ("Aktie", Decimal("1800.00"), Decimal("82.19")),
+        ("ETF", Decimal("390.00"), Decimal("17.81")),
+    ]
+
+
+def test_allocation_of_only_closed_positions_is_empty() -> None:
+    closed = value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], today=VALUATION_DAY)
+
+    assert allocation([closed], "security") == []
+    assert allocation([closed], "type") == []

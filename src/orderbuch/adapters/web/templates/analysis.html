@@ -7,6 +7,14 @@
 <h2>Verlauf</h2>
 <div id="history-chart" class="chart" role="img" aria-label="Marktwert und Einstand des Depots je Monatsende"></div>
 <p class="note">Marktwert und Einstand der offenen Stück je Monatsende und heute, mit dem letzten bekannten Kurs an oder vor dem Tag.</p>
+<h2>Aufteilung</h2>
+<div class="grid2">
+  <div><h3>Nach Wertpapier</h3><div id="security-chart" class="chart" role="img" aria-label="Marktwert der offenen Positionen nach Wertpapier"></div></div>
+  <div><h3>Nach Art</h3><div id="type-chart" class="chart" role="img" aria-label="Marktwert der offenen Positionen nach Art"></div></div>
+</div>
+<h2>Gesamtgewinn je Position</h2>
+<div id="gain-chart" class="chart" role="img" aria-label="Gesamtgewinn je Position"></div>
+<p class="note">Geschlossene Positionen fehlen in den Ringen und stehen bei den Balken.</p>
 <script type="application/json" id="chart-data">{{ chart_data | tojson }}</script>
 <script src="/static/echarts.min.js"></script>
 <script src="/static/charts.js"></script>

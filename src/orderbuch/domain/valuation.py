@@ -1,7 +1,8 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from orderbuch.domain.fifo import OpenLot, RealizedSale, Uncovered, allocate_fifo
 from orderbuch.domain.model import (
@@ -11,6 +12,7 @@ from orderbuch.domain.model import (
     PriceOrigin,
     PricePoint,
     Security,
+    SecurityType,
     Trade,
     TradeKind,
 )
@@ -222,6 +224,39 @@ def value_depot(positions: Sequence[PositionValue], *, today: date) -> DepotValu
         total_pct=total_gain / total_cost if total_cost else Decimal(0),
         xirr=xirr([flow for p in ordered for flow in _position_flows(p, today)]),
     )
+
+
+@dataclass(frozen=True)
+class Share:
+    """A part of the market value of the depot; pct is in percent, rounded to cents."""
+
+    label: str
+    value: Decimal
+    pct: Decimal
+
+
+_TYPE_LABELS = {SecurityType.STOCK: "Aktie", SecurityType.ETF: "ETF"}
+_HUNDREDTH = Decimal("0.01")
+
+
+def allocation(positions: Sequence[PositionValue], by: Literal["security", "type"]) -> list[Share]:
+    """Split the market value of the open positions by security or by type, largest first.
+
+    A closed position has no market value, so it has no share. The percentages are rounded
+    here, because the browser that draws them must not compute with money (spec ext-0008).
+    """
+    values: dict[str, Decimal] = {}
+    for p in positions:
+        if p.market is None:
+            continue
+        label = p.security.name if by == "security" else _TYPE_LABELS[p.security.type]
+        values[label] = values.get(label, Decimal(0)) + p.market
+    total = sum(values.values(), Decimal(0))
+    ordered = sorted(values.items(), key=lambda item: (-item[1], item[0].casefold()))
+    return [
+        Share(label, value, (value * 100 / total).quantize(_HUNDREDTH, rounding=ROUND_HALF_UP))
+        for label, value in ordered
+    ]
 
 
 # The depot shows a dash in these columns for a closed position, so they sort like no value.

@@ -24,6 +24,7 @@ from orderbuch.domain.model import (
     Trade,
 )
 from orderbuch.domain.validation import FieldError
+from orderbuch.domain.valuation import Share
 
 _HERE = Path(__file__).parent
 
@@ -182,6 +183,10 @@ def depot_page(
     return response
 
 
+def _share(s: Share) -> dict[str, object]:
+    return {"label": s.label, "value": s.value, "pct": s.pct}
+
+
 @router.get("/analysis")
 def analysis_page(request: Request) -> HTMLResponse:
     """The charts of the depot, or an empty state without them while no order is recorded."""
@@ -192,7 +197,10 @@ def analysis_page(request: Request) -> HTMLResponse:
             "history": [
                 {"day": p.day, "market_value": p.market_value, "cost": p.cost}
                 for p in analysis.history
-            ]
+            ],
+            "by_security": [_share(s) for s in analysis.by_security],
+            "by_type": [_share(s) for s in analysis.by_type],
+            "gains": [{"label": p.security.name, "value": p.total_gain} for p in analysis.gains],
         }
     return _TEMPLATES.TemplateResponse(request, "analysis.html", {"chart_data": chart_data})
 
