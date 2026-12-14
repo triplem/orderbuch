@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from conftest import ORDER_1_FIELDS, SALE_FIELDS
 from fastapi.testclient import TestClient
+from test_depot import OLD_FIELDS, OLD_SALE
 from test_position import ORDER_2_FIELDS
 
 import orderbuch.adapters.web
@@ -176,3 +177,81 @@ def test_readme_names_version_license_and_source_of_echarts() -> None:
     assert re.search(r"\b6\.\d+\.\d+\b", row)
     assert "Apache-2.0" in row
     assert "npm" in row
+
+
+# The Beispiel-Aktie of the intent; the Welt-ETF has id 1, the Alt-Aktie gets id 3.
+EXAMPLE_STOCK_FIELDS = ORDER_1_FIELDS | {
+    "name": "Beispiel-Aktie",
+    "type": "STOCK",
+    "isin": "DE0007164600",
+    "date": "2025-04-01",
+    "quantity": "20",
+    "price": "49,95",
+    "costs": "1,00",
+}
+EXAMPLE_STOCK_PRICE = {"date": "2026-02-15", "price": "45,00"}
+DIVIDENDS = [
+    {"date": "2025-06-15", "amount": "8,50", "note": ""},
+    {"date": "2025-12-15", "amount": "2,10", "note": ""},
+]
+
+
+def _depot_of_ac_3(client: TestClient) -> None:
+    """Welt-ETF with its dividends, Beispiel-Aktie, and Alt-Aktie sold completely."""
+    _welt_etf_of_the_intent(client)
+    for dividend in DIVIDENDS:
+        assert client.post("/positions/1/dividends", data=dividend).status_code == 303
+    assert client.post("/purchases", data=EXAMPLE_STOCK_FIELDS).status_code == 303
+    assert client.post("/positions/2/prices", data=EXAMPLE_STOCK_PRICE).status_code == 303
+    assert client.post("/purchases", data=OLD_FIELDS).status_code == 303
+    assert client.post("/positions/3/sales", data=OLD_SALE).status_code == 303
+
+
+def _shares(ring: list[dict[str, Any]]) -> list[tuple[str, Decimal, Decimal]]:
+    return [(s["label"], s["value"], s["pct"]) for s in ring]
+
+
+def test_chart_data_holds_the_ring_by_security_of_ac_3(valuation_client: TestClient) -> None:
+    _depot_of_ac_3(valuation_client)
+
+    ring = _chart_data(_page(valuation_client))["by_security"]
+
+    assert _shares(ring) == [
+        ("Beispiel-Aktie", Decimal("900.00"), Decimal("69.77")),
+        ("Welt-ETF", Decimal("390.00"), Decimal("30.23")),
+    ]
+
+
+def test_chart_data_holds_the_ring_by_type_of_ac_3(valuation_client: TestClient) -> None:
+    _depot_of_ac_3(valuation_client)
+
+    ring = _chart_data(_page(valuation_client))["by_type"]
+
+    assert _shares(ring) == [
+        ("Aktie", Decimal("900.00"), Decimal("69.77")),
+        ("ETF", Decimal("390.00"), Decimal("30.23")),
+    ]
+
+
+def test_chart_data_holds_the_total_gain_of_every_position_as_in_ac_4(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_ac_3(valuation_client)
+
+    gains = _chart_data(_page(valuation_client))["gains"]
+
+    assert [(g["label"], g["value"]) for g in gains] == [
+        ("Welt-ETF", Decimal("476.60")),
+        ("Alt-Aktie", Decimal("50.00")),
+        ("Beispiel-Aktie", Decimal("-100.00")),
+    ]
+
+
+def test_analysis_has_a_place_for_the_rings_and_the_bars(valuation_client: TestClient) -> None:
+    _depot_of_ac_3(valuation_client)
+
+    page = _page(valuation_client)
+
+    assert 'id="security-chart"' in page
+    assert 'id="type-chart"' in page
+    assert 'id="gain-chart"' in page
