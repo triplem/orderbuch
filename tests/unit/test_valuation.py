@@ -22,7 +22,9 @@ from orderbuch.domain.valuation import (
     cash_flows,
     current_price,
     order_cost,
+    price_series,
     sort_positions,
+    trade_marks,
     value_depot,
     value_order,
     value_position,
@@ -824,3 +826,45 @@ def test_allocation_of_only_closed_positions_is_empty() -> None:
 
     assert allocation([closed], "security") == []
     assert allocation([closed], "type") == []
+
+
+# The manual price of the intent, after the sale; a price after it moves the chart, not the trades.
+JANUARY_PRICE = ManualPrice(1, date(2026, 1, 15), PRICE)
+
+
+def test_price_series_of_the_welt_etf_has_the_four_known_prices_of_ac_5() -> None:
+    series = price_series([ORDER_1, ORDER_2, SALE], [JANUARY_PRICE])
+
+    assert series == [
+        (date(2025, 2, 1), Decimal("100.00"), PriceOrigin.ORDER),
+        (date(2025, 8, 1), Decimal("120.00"), PriceOrigin.ORDER),
+        (date(2025, 10, 1), Decimal("140.00"), PriceOrigin.ORDER),
+        (date(2026, 1, 15), Decimal("130.00"), PriceOrigin.MANUAL),
+    ]
+
+
+def test_price_series_takes_the_manual_price_on_the_day_of_an_order() -> None:
+    same_day = ManualPrice(1, ORDER_2.date, Decimal("119.00"))
+
+    series = price_series([ORDER_1, ORDER_2], [same_day])
+
+    assert series[-1] == (ORDER_2.date, Decimal("119.00"), PriceOrigin.MANUAL)
+    assert len(series) == 2
+
+
+def test_price_series_takes_the_order_recorded_last_on_one_day() -> None:
+    later = Trade(4, 1, TradeKind.BUY, ORDER_2.date, 1, Decimal("121.50"), Decimal(0), None, None)
+
+    series = price_series([ORDER_1, ORDER_2, later], [])
+
+    assert series[-1] == (ORDER_2.date, Decimal("121.50"), PriceOrigin.ORDER)
+
+
+def test_trade_marks_of_the_welt_etf_are_the_two_purchases_and_the_sale_of_ac_5() -> None:
+    marks = trade_marks([SALE, ORDER_2, ORDER_1])
+
+    assert marks == [
+        (date(2025, 2, 1), TradeKind.BUY, 10, Decimal("100.00")),
+        (date(2025, 8, 1), TradeKind.BUY, 5, Decimal("120.00")),
+        (date(2025, 10, 1), TradeKind.SELL, 12, Decimal("140.00")),
+    ]
