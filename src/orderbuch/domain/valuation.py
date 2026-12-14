@@ -1,5 +1,5 @@
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
@@ -58,6 +58,9 @@ class PositionValue:
     total_pct: Decimal
     dividend_list: list[Dividend]
     xirr: Decimal | None
+    # Only the page of the position draws them, so the depot leaves them empty.
+    prices: list[tuple[date, Decimal, PriceOrigin]] = field(default_factory=list)
+    marks: list[tuple[date, TradeKind, int, Decimal]] = field(default_factory=list)
 
 
 def order_cost(p: Trade) -> Decimal:
@@ -87,6 +90,26 @@ def current_price(
     if not candidates:
         return None
     return max(candidates, key=lambda c: (c.date, c.origin is PriceOrigin.MANUAL))
+
+
+def price_series(
+    trades: Sequence[Trade], manual: Sequence[ManualPrice]
+) -> list[tuple[date, Decimal, PriceOrigin]]:
+    """Every known price by date, one per day, chosen as current_price chooses on that day."""
+    by_day: dict[date, tuple[Decimal, PriceOrigin]] = {}
+    # Later entries overwrite earlier ones, so the order recorded last and then a manual price
+    # win their day, assuming trades come in the order they were recorded.
+    for t in trades:
+        by_day[t.date] = (t.price, PriceOrigin.ORDER)
+    for m in manual:
+        by_day[m.date] = (m.price, PriceOrigin.MANUAL)
+    return [(day, price, origin) for day, (price, origin) in sorted(by_day.items())]
+
+
+def trade_marks(trades: Sequence[Trade]) -> list[tuple[date, TradeKind, int, Decimal]]:
+    """The purchases and sales by date, to mark them on the price chart."""
+    ordered = sorted(trades, key=lambda t: t.date)
+    return [(t.date, t.kind, t.quantity, t.price) for t in ordered]
 
 
 def value_order(lot: OpenLot, price: Decimal) -> OrderValue:

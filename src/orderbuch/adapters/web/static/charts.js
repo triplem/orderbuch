@@ -121,6 +121,65 @@
     });
   }
 
+  const ORIGINS = { MANUAL: "manuell", ORDER: "Order" };
+  const KINDS = { BUY: "Kauf", SELL: "Verkauf" };
+
+  function markSeries(marks, kind, color) {
+    return {
+      name: KINDS[kind],
+      type: "scatter",
+      symbolSize: 12,
+      itemStyle: { color: color },
+      z: 3,
+      data: marks
+        .filter(function (m) { return m.kind === kind; })
+        .map(function (m) { return [m.day, m.price, m.quantity]; }),
+    };
+  }
+
+  function priceChart(prices, marks) {
+    const chart = chartOn("price-chart");
+    if (!chart) {
+      return;
+    }
+    chart.setOption({
+      tooltip: {
+        trigger: "item",
+        formatter: function (p) {
+          const [day, price, detail] = p.data;
+          const what = p.seriesType === "scatter"
+            ? p.seriesName + " " + detail + " Stück zu " + money.format(price)
+            : money.format(price) + " (" + ORIGINS[detail] + ")";
+          return p.marker + germanDate(day) + ": " + what;
+        },
+      },
+      legend: { data: ["Kurs", KINDS.BUY, KINDS.SELL] },
+      xAxis: {
+        type: "time",
+        axisLabel: {
+          formatter: function (value) {
+            return new Date(value).toLocaleDateString("de-DE", { month: "2-digit", year: "numeric" });
+          },
+        },
+      },
+      yAxis: {
+        type: "value",
+        scale: true,
+        axisLabel: { formatter: function (value) { return money.format(value); } },
+      },
+      series: [
+        {
+          name: "Kurs",
+          type: "line",
+          itemStyle: { color: "#1a4fa0" },
+          data: prices.map(function (p) { return [p.day, p.price, p.origin]; }),
+        },
+        markSeries(marks, "BUY", "#1b7a2b"),
+        markSeries(marks, "SELL", "#b3261e"),
+      ],
+    });
+  }
+
   function render() {
     const source = document.getElementById("chart-data");
     if (!source || typeof echarts === "undefined") {
@@ -138,6 +197,9 @@
     }
     if (data.gains) {
       gainChart(data.gains);
+    }
+    if (data.prices) {
+      priceChart(data.prices, data.marks);
     }
   }
 
