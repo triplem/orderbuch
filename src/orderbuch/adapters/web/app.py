@@ -24,7 +24,7 @@ from orderbuch.domain.model import (
     Trade,
 )
 from orderbuch.domain.validation import FieldError
-from orderbuch.domain.valuation import Share
+from orderbuch.domain.valuation import PositionValue, Share
 
 _HERE = Path(__file__).parent
 
@@ -493,6 +493,18 @@ def _new_price_fields(request: Request) -> PriceFields:
     return PriceFields(date=_german_date(_orderbook(request).today()))
 
 
+def _price_chart(position: PositionValue) -> dict[str, object]:
+    return {
+        "prices": [
+            {"day": day, "price": price, "origin": origin} for day, price, origin in position.prices
+        ],
+        "marks": [
+            {"day": day, "kind": kind, "quantity": quantity, "price": price}
+            for day, kind, quantity, price in position.marks
+        ],
+    }
+
+
 def _position_response(
     request: Request,
     security_id: int,
@@ -512,6 +524,7 @@ def _position_response(
     template = "_position_body.html" if _is_htmx(request) else "position.html"
     context = {
         "position": position,
+        "chart_data": _price_chart(position),
         "price_fields": price_fields or _new_price_fields(request),
         "errors": {e.field: e.message for e in errors or []},
         "notice": notice,

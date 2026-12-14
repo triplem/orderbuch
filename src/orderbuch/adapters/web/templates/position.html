@@ -6,4 +6,7 @@
   <span class="note">{{ security.isin }}</span>
   <a href="/securities/{{ security.id }}/edit">Wertpapier bearbeiten</a></h1>
 {% include "_position_body.html" %}
+{# Outside the body, so a swap by htmx brings new chart data but loads the scripts only once. #}
+<script src="/static/echarts.min.js"></script>
+<script src="/static/charts.js"></script>
 {% endblock %}

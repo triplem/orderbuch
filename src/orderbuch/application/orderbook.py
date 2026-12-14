@@ -35,7 +35,9 @@ from orderbuch.domain.valuation import (
     PositionValue,
     Share,
     allocation,
+    price_series,
     sort_positions,
+    trade_marks,
     value_depot,
     value_position,
 )
@@ -262,7 +264,10 @@ class Orderbook:
             return uow.securities.all()
 
     def position(self, security_id: int) -> PositionValue | None:
-        """Value a position; None for an unknown security and for one without purchases."""
+        """Value a position with the series of its price chart.
+
+        None for an unknown security and for one without purchases.
+        """
         with self._uow_factory() as uow:
             security = uow.securities.get(security_id)
             if security is None:
@@ -273,7 +278,8 @@ class Orderbook:
         # A security without purchases holds nothing, and value_position cannot value it.
         if not trades:
             return None
-        return value_position(security, trades, manual, dividends, today=self._clock.today())
+        value = value_position(security, trades, manual, dividends, today=self._clock.today())
+        return replace(value, prices=price_series(trades, manual), marks=trade_marks(trades))
 
     def depot(
         self,

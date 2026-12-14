@@ -1,4 +1,7 @@
+import json
 import re
+from decimal import Decimal
+from typing import Any
 
 from conftest import ORDER_1_FIELDS, SALE_FIELDS
 from fastapi.testclient import TestClient
@@ -158,3 +161,63 @@ def test_deleting_a_dividend_recomputes_the_return_per_year_as_in_ac_5(
     assert valuation_client.post("/dividends/1/delete").status_code == 303
 
     assert "Rendite p. a. 57,76 %" in _position_text(valuation_client)
+
+
+def _position_chart(client: TestClient) -> Any:
+    page = client.get("/positions/1").text
+    script = re.search(
+        r'<script type="application/json" id="chart-data">(.*?)</script>', page, re.S
+    )
+    assert script is not None
+    return json.loads(script.group(1), parse_float=Decimal)
+
+
+def _welt_etf_of_ac_5(client: TestClient) -> None:
+    _page_with_both_orders(client)
+    assert client.post("/positions/1/sales", data=SALE_FIELDS).status_code == 303
+    price = {"date": "2026-01-15", "price": "130,00"}
+    assert client.post("/positions/1/prices", data=price).status_code == 303
+
+
+def test_chart_data_holds_the_known_prices_of_ac_5(valuation_client: TestClient) -> None:
+    _welt_etf_of_ac_5(valuation_client)
+
+    prices = _position_chart(valuation_client)["prices"]
+
+    assert [(p["day"], p["price"], p["origin"]) for p in prices] == [
+        ("2025-02-01", Decimal("100.00"), "ORDER"),
+        ("2025-08-01", Decimal("120.00"), "ORDER"),
+        ("2025-10-01", Decimal("140.00"), "ORDER"),
+        ("2026-01-15", Decimal("130.00"), "MANUAL"),
+    ]
+
+
+def test_chart_data_marks_the_purchases_and_the_sale_of_ac_5(valuation_client: TestClient) -> None:
+    _welt_etf_of_ac_5(valuation_client)
+
+    marks = _position_chart(valuation_client)["marks"]
+
+    assert [(m["day"], m["kind"], m["quantity"], m["price"]) for m in marks] == [
+        ("2025-02-01", "BUY", 10, Decimal("100.00")),
+        ("2025-08-01", "BUY", 5, Decimal("120.00")),
+        ("2025-10-01", "SELL", 12, Decimal("140.00")),
+    ]
+
+
+def test_position_loads_echarts_and_its_script(client: TestClient) -> None:
+    page = _page_with_both_orders(client)
+
+    assert 'id="price-chart"' in page
+    assert '<script src="/static/echarts.min.js"></script>' in page
+    assert '<script src="/static/charts.js"></script>' in page
+
+
+def test_position_body_swapped_by_htmx_brings_its_chart_data(client: TestClient) -> None:
+    _page_with_both_orders(client)
+    price = {"date": "2025-09-01", "price": "125,00"}
+
+    response = client.post("/positions/1/prices", data=price, headers={"HX-Request": "true"})
+
+    assert response.status_code == 200
+    assert 'id="chart-data"' in response.text
+    assert '"price": 125.00' in response.text

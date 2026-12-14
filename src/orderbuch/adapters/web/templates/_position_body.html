@@ -23,6 +23,10 @@
   <div><span>Rendite p. a.</span><b class="{{ gain_class(position.xirr) }}">{{ position.xirr|pct }} %</b></div>
   {% endif %}
 </div>
+<h2>Kursverlauf</h2>
+<div id="price-chart" class="chart" role="img" aria-label="Bekannte Kurse von {{ security.name }} mit Käufen und Verkäufen"></div>
+<p class="note">Kurse aus Orders und manuelle Kurse; jede Kauf- und Verkaufsorder ist an ihrem Tag markiert.</p>
+<script type="application/json" id="chart-data">{{ chart_data | tojson }}</script>
 <a class="btn" href="/positions/{{ security.id }}/sales/new">Verkauf erfassen</a>
 <a class="btn" href="/positions/{{ security.id }}/dividends/new">Dividende erfassen</a>
 <h2>Kauforders</h2>
