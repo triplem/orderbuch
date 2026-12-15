@@ -1,13 +1,17 @@
 from datetime import date
 from decimal import Decimal
+from sqlite3 import Connection
 
 from conftest import FormFactory, SaleFormFactory
 
+from orderbuch.adapters.sqlite import SqliteUnitOfWork
 from orderbuch.application.orderbook import DeleteResult, Orderbook
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
     DividendForm,
+    FetchedPrice,
+    PriceOrigin,
     Security,
     SecurityType,
     Trade,
@@ -938,3 +942,20 @@ def test_deleting_the_dividends_frees_the_only_order(
     assert orderbook.delete_dividend(1) == security_id
 
     assert orderbook.delete_purchase(1) == DeleteResult(security_id, remaining=0)
+
+
+def test_depot_and_analysis_value_at_the_fetched_price(
+    orderbook: Orderbook, purchase_form: FormFactory, connection: Connection
+) -> None:
+    security_id = orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+    with SqliteUnitOfWork(connection) as uow:
+        uow.prices.upsert_fetched([FetchedPrice(security_id, date(2026, 12, 7), Decimal("131.20"))])
+
+    [position] = orderbook.depot().positions
+    analysis = orderbook.analysis()
+
+    assert position.price.origin is PriceOrigin.FETCHED
+    assert position.market == Decimal("1312.00")
+    assert analysis is not None
+    assert analysis.history[-1].market_value == Decimal("1312.00")

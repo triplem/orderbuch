@@ -2,7 +2,14 @@ from datetime import date
 from decimal import Decimal
 
 from orderbuch.domain.history import HistoryPoint, SecurityData, depot_history, month_ends
-from orderbuch.domain.model import ManualPrice, Security, SecurityType, Trade, TradeKind
+from orderbuch.domain.model import (
+    FetchedPrice,
+    ManualPrice,
+    Security,
+    SecurityType,
+    Trade,
+    TradeKind,
+)
 
 WELT_ETF = Security(1, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF)
 ORDER_1 = Trade(
@@ -117,3 +124,14 @@ def test_history_sums_the_securities_and_counts_one_without_shares_as_zero() -> 
 
 def test_history_without_orders_is_empty() -> None:
     assert depot_history([SecurityData(WELT_ETF, [], [])], TODAY) == []
+
+
+def test_history_values_a_month_end_at_the_fetched_price() -> None:
+    fetched = FetchedPrice(1, date(2026, 1, 30), Decimal("135.00"))
+    data = SecurityData(WELT_ETF, [ORDER_1, ORDER_2, SALE], [JANUARY_PRICE], [fetched])
+
+    assert _points([data])[date(2026, 1, 31)].market_value == Decimal("405.00")
+
+
+def test_security_data_has_no_fetched_prices_by_default() -> None:
+    assert WELT_ETF_DATA.fetched == []

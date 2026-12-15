@@ -7,6 +7,7 @@ from orderbuch.domain.fifo import OpenLot
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
+    FetchedPrice,
     ManualPrice,
     PriceOrigin,
     PricePoint,
@@ -868,3 +869,67 @@ def test_trade_marks_of_the_welt_etf_are_the_two_purchases_and_the_sale_of_ac_5(
         (date(2025, 8, 1), TradeKind.BUY, 5, Decimal("120.00")),
         (date(2025, 10, 1), TradeKind.SELL, 12, Decimal("140.00")),
     ]
+
+
+# AC-5 of ext-0011: a manual, a fetched and an order price on the day of order 2.
+SAME_DAY_MANUAL = ManualPrice(1, ORDER_2.date, Decimal("118.00"))
+SAME_DAY_FETCHED = FetchedPrice(1, ORDER_2.date, Decimal("119.00"))
+
+
+def test_manual_price_beats_fetched_and_order_price_of_the_same_day() -> None:
+    point = current_price([SAME_DAY_MANUAL], [ORDER_1, ORDER_2], LATER, [SAME_DAY_FETCHED])
+
+    assert point == PricePoint(ORDER_2.date, Decimal("118.00"), PriceOrigin.MANUAL)
+
+
+def test_manual_price_beats_a_fetched_price_of_the_same_day() -> None:
+    point = current_price([SAME_DAY_MANUAL], [ORDER_1], LATER, [SAME_DAY_FETCHED])
+
+    assert point == PricePoint(ORDER_2.date, Decimal("118.00"), PriceOrigin.MANUAL)
+
+
+def test_fetched_price_beats_the_order_price_of_the_same_day() -> None:
+    point = current_price([], [ORDER_1, ORDER_2], LATER, [SAME_DAY_FETCHED])
+
+    assert point == PricePoint(ORDER_2.date, Decimal("119.00"), PriceOrigin.FETCHED)
+
+
+def test_newest_fetched_price_up_to_the_day_is_the_current_price() -> None:
+    older = FetchedPrice(1, date(2026, 12, 1), Decimal("128.00"))
+    newer = FetchedPrice(1, date(2026, 12, 14), Decimal("131.20"))
+
+    point = current_price([AT_130], [ORDER_1, ORDER_2], date(2026, 12, 10), [newer, older])
+
+    assert point == PricePoint(date(2026, 12, 1), Decimal("128.00"), PriceOrigin.FETCHED)
+
+
+def test_later_order_price_beats_an_older_fetched_price() -> None:
+    older = FetchedPrice(1, date(2025, 3, 1), Decimal("105.00"))
+
+    point = current_price([], [ORDER_1, ORDER_2], LATER, [older])
+
+    assert point == PricePoint(ORDER_2.date, Decimal("120.00"), PriceOrigin.ORDER)
+
+
+def test_price_series_ranks_manual_over_fetched_over_order_on_one_day() -> None:
+    fetched_alone = FetchedPrice(1, date(2025, 9, 1), Decimal("125.00"))
+    fetched_on_order_1 = FetchedPrice(1, ORDER_1.date, Decimal("100.50"))
+
+    series = price_series(
+        [ORDER_1, ORDER_2], [SAME_DAY_MANUAL], [SAME_DAY_FETCHED, fetched_alone, fetched_on_order_1]
+    )
+
+    assert series == [
+        (ORDER_1.date, Decimal("100.50"), PriceOrigin.FETCHED),
+        (ORDER_2.date, Decimal("118.00"), PriceOrigin.MANUAL),
+        (date(2025, 9, 1), Decimal("125.00"), PriceOrigin.FETCHED),
+    ]
+
+
+def test_value_position_values_at_the_fetched_price() -> None:
+    fetched = FetchedPrice(1, date(2026, 12, 5), Decimal("131.20"))
+
+    value = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], fetched=[fetched], today=LATER)
+
+    assert value.price == PricePoint(date(2026, 12, 5), Decimal("131.20"), PriceOrigin.FETCHED)
+    assert value.market == Decimal("1968.00")
