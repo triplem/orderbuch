@@ -76,7 +76,7 @@ eigener Typ `FetchedPrice` neben `ManualPrice` statt eines
 gemeinsamen Typs mit Herkunft: `ManualPrice` bleibt unverändert, und
 die bestehenden Aufrufer und Tests ändern sich nicht; die neuen
 Parameter haben einen leeren Standard.
-(Produktinhaber, 2026-12-15: Q1)
+(architect, 2026-12-15: Q1)
 
 ## Interfaces
 
