@@ -49,6 +49,13 @@ Tauschs auf, und danach zeichnet es das Diagramm neu wie bisher.
 when er stattfindet, then gibt `charts.js` nichts frei und meldet keinen
 Fehler.
 
+**AC-3** Given ein Formular mit htmx auf der Positionsseite, when htmx die
+Antwort nicht einsetzt, weil sie 204 oder ein Fehler wie 404 ist
+(`event.detail.shouldSwap` ist `false`), then gibt `charts.js` nichts
+frei, und das Diagramm bleibt sichtbar. htmx 2.0.4 löst
+`htmx:beforeSwap` auch in diesem Fall aus (Review des ersten Laufs,
+Produktinhaber, 2026-12-15).
+
 ## Out of scope
 
 - Änderungen an Aussehen, Daten oder Hinweistexten der Diagramme.
@@ -71,7 +78,7 @@ ein Sicherheitspfad.
 
 ## Approach
 
-`charts.js` hört zusätzlich auf `htmx:beforeSwap`. Der Handler sucht im
+`charts.js` hört zusätzlich auf `htmx:beforeSwap`. Nur wenn `event.detail.shouldSwap` wahr ist, sucht der Handler im
 Ziel des Tauschs (`event.detail.target`) das Element selbst und alle
 Nachfahren mit der Klasse `chart` und ruft für jedes mit Instanz
 `echarts.dispose` auf. Der bestehende Handler für `htmx:afterSwap`
@@ -95,6 +102,6 @@ starten und dessen letzte Zeilen im Bericht zu zitieren
 ## Steps
 
 1. Test-Commit: `tests/web/test_charts_script.py` führt `charts.js` in
-   Node aus und prüft AC-1 und AC-2; der Build scheitert, weil noch
+   Node aus und prüft AC-1 bis AC-3; der Build scheitert, weil noch
    nichts freigegeben wird.
 2. Code-Commit: Handler in `charts.js`, mit `Fixes: ext-0008 INC-3`.
