@@ -203,7 +203,27 @@
     }
   }
 
+  // An instance on an element htmx removes stays registered in ECharts, so every swap of the
+  // position body would keep one more chart in memory.
+  function disposeCharts(event) {
+    // htmx fires this for a 204 or an error too, and then leaves the old chart on the page.
+    if (!event.detail.shouldSwap || typeof echarts === "undefined") {
+      return;
+    }
+    const target = event.detail.target;
+    const charts = Array.from(target.querySelectorAll(".chart"));
+    if (target.matches(".chart")) {
+      charts.push(target);
+    }
+    charts.forEach(function (element) {
+      if (echarts.getInstanceByDom(element)) {
+        echarts.dispose(element);
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", render);
+  document.addEventListener("htmx:beforeSwap", disposeCharts);
   document.addEventListener("htmx:afterSwap", render);
   window.addEventListener("resize", function () {
     document.querySelectorAll(".chart").forEach(function (element) {
