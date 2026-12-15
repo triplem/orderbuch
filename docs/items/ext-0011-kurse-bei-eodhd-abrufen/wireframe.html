@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0011 · Kurse abrufen</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:60rem;color:#222}
+h1{font-size:1.4rem}h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+.btn{display:inline-block;padding:.35rem .8rem;border:1px solid #446;border-radius:4px;background:#eef}
+.btn[aria-disabled=true]{opacity:.45}
+.result{border:1px solid #ccc;background:#fafafa;padding:.5rem 1rem;margin:1rem 0}
+.result li{margin:.15rem 0}.err{color:#a00}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.3rem;text-align:right}td:first-child,th:first-child{text-align:left}
+.tag{font-size:.75rem;border:1px solid #999;border-radius:3px;padding:0 .3rem}
+.note{color:#555;font-size:.85rem}
+</style>
+</head>
+<body>
+<h1>Depot</h1>
+
+<h2>Nach einem Abruf (AC-2, AC-4)</h2>
+<p><span class="btn">Kurse abrufen</span></p>
+<div class="result">
+<strong>Abruf vom 15.12.2026</strong>
+<ul>
+<li>Welt-ETF: 98,76 € vom 14.12.2026</li>
+<li>Beispiel-Aktie: 182,40 € vom 14.12.2026</li>
+<li class="err">Nischen-Fonds: kein Kurs in EUR gefunden</li>
+<li class="err">Alter Fonds: bei EODHD nicht gefunden</li>
+</ul>
+</div>
+<table>
+<tr><th>Wertpapier</th><th>Stück</th><th>Kurs</th><th>Marktwert</th></tr>
+<tr><td>Welt-ETF</td><td>13</td><td>98,76 <span class="tag">abgerufen</span></td><td>1.283,88</td></tr>
+<tr><td>Beispiel-Aktie</td><td>5</td><td>182,40 <span class="tag">abgerufen</span></td><td>912,00</td></tr>
+</table>
+<p class="note">Kurse von EODHD: letzter Schlusskurs, beim ersten Abruf eines Papiers dazu die Tageskurse eines Jahres. Höchstens 20 Abrufe am Tag.</p>
+
+<h2>Abruf abgebrochen (AC-6)</h2>
+<div class="result err">
+<strong>Abruf abgebrochen: EODHD meldet, dass das Tageslimit erreicht ist.</strong>
+<ul><li>Gespeichert: Welt-ETF</li><li>Ohne Kurs: Beispiel-Aktie</li></ul>
+</div>
+
+<h2>Ohne Schlüsseldatei (AC-1)</h2>
+<p><span class="btn" aria-disabled="true">Kurse abrufen</span>
+<span class="note">Kein Schlüssel für EODHD: /home/anleger/.config/orderbuch/eodhd.key fehlt.</span></p>
+
+<h2>Positionsseite, aktueller Kurs (AC-5)</h2>
+<p>Aktueller Kurs 98,76 € · 14.12.2026 · <span class="tag">abgerufen</span></p>
+</body>
+</html>
