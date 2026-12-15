@@ -56,9 +56,13 @@ This project uses synapse: `synapse check` judges every branch and
   `synapse merge`.
 - Hand over the branch, its tip, the result of `synapse check`, and what
   you did not verify.
+- Run the build at the tip as your last command before the report, and
+  quote its last lines in the report. Never report a build as passing
+  from an earlier run (retro of ext-0004 INC-2, whose report claimed a
+  passing build while ruff failed at the tip).
 
 ## This project
 
 - The build with all checks is `checks.build` of `synapse.toml`:
-  `uv run ruff check . && uv run mypy . && uv run pytest`.
+  `uv run poe check`.
 - Tests live under `tests/`, the test path of `synapse.toml`.
