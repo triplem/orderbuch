@@ -111,9 +111,8 @@ der Datendatei, im Log, in einer Meldung oder einer Seite.
   - `application/orderbook.py` (Abruf je offener Position);
   - `adapters/prices/` neu (EODHD), `adapters/sqlite/database.py` und
     `repositories.py`;
-  - `adapters/web/app.py`, `templates/depot.html`,
+  - `adapters/web/app.py`, `templates/depot.html`, neu `templates/_depot_body.html`,
     `templates/_position_body.html`; `main.py` (Option, Schlüsseldatei);
-  - `synapse.toml` (`eodhd.com` unter `[sandbox] hosts`);
   - Tests unter `tests/unit/`, `tests/integration/` und `tests/web/`.
 - **Schnittstellen:** ausgehend die API von EODHD (`/api/search`,
   `/api/eod`); die Route `POST /prices/fetch`; die Option `--eodhd-key`.
@@ -121,7 +120,8 @@ der Datendatei, im Log, in einer Meldung oder einer Seite.
   `FETCHED`; `SCHEMA_VERSION` steigt auf 4. Nach ADR-0006 lehnt das
   Orderbuch ältere Datendateien danach mit einer Meldung ab; vorhandene
   Testdateien müssen neu angelegt werden.
-- **Sicherheitspfade:** `synapse.toml`; der Schlüssel liegt außerhalb
+- **Sicherheitspfade:** keine; `[sandbox] hosts` bleibt, weil Build und
+  Lauf EODHD nie erreichen (ADR-0008). Der Schlüssel liegt außerhalb
   des Repositorys und der Sandbox.
 - **Komplexität:** medium. Personenbezogene Daten behandelt das Item
   nicht; der Schlüssel ist ein Geheimnis.
