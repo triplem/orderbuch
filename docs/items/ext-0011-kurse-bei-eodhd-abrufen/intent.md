@@ -9,7 +9,7 @@ created: '2026-12-15T21:04:57+01:00'
 blast_radius: {files: 20, directories: 9, interfaces: ['EODHD-API (ausgehend, eodhd.com)', 'POST /prices/fetch', 'Option --eodhd-key'], schemas: ['Tabelle price: source FETCHED, SCHEMA_VERSION 4'], complexity: medium}
 generated:
   by: 'agent/claude-code:claude-opus-5-5'
-  at: '2026-12-15T21:30:00+01:00'
+  at: '2026-12-15T21:05:00+01:00'
 sources:
 - id: research-2026-12-15
   resource: Recherche zu Kursquellen ohne und mit Schlüssel, 2026-12-15
