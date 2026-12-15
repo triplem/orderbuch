@@ -1,12 +1,12 @@
 """The value of the depot at past days, computed again from the trades and prices (ADR-0002)."""
 
 import calendar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
-from orderbuch.domain.model import ManualPrice, Security, Trade
+from orderbuch.domain.model import FetchedPrice, ManualPrice, Security, Trade
 from orderbuch.domain.valuation import current_price
 
 
@@ -17,6 +17,7 @@ class SecurityData:
     security: Security
     trades: list[Trade]
     manual: list[ManualPrice]
+    fetched: list[FetchedPrice] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,7 @@ def _value_on(data: SecurityData, day: date) -> tuple[Decimal, Decimal]:
     if isinstance(allocation, Uncovered):
         raise ValueError("Ein Verkauf der Position ist nicht gedeckt.")
     quantity = sum(lot.open for lot in allocation.lots)
-    point = current_price(data.manual, trades, day)
+    point = current_price(data.manual, trades, day, data.fetched)
     if not quantity or point is None:
         return Decimal(0), Decimal(0)
     cost = sum((lot.open_cost for lot in allocation.lots), Decimal(0))

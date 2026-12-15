@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS security (
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS price (
     security_id INTEGER NOT NULL REFERENCES security(id),
     date TEXT NOT NULL,
     price TEXT NOT NULL,
-    source TEXT NOT NULL CHECK (source IN ('MANUAL')),
+    source TEXT NOT NULL CHECK (source IN ('MANUAL', 'FETCHED')),
     UNIQUE (security_id, date, source)
 );
 CREATE TABLE IF NOT EXISTS dividend (

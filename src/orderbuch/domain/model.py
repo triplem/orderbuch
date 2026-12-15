@@ -16,6 +16,7 @@ class TradeKind(StrEnum):
 
 class PriceOrigin(StrEnum):
     MANUAL = "MANUAL"
+    FETCHED = "FETCHED"
     ORDER = "ORDER"
 
 
@@ -70,6 +71,15 @@ class Dividend:
 
 @dataclass(frozen=True)
 class ManualPrice:
+    security_id: int
+    date: date
+    price: Decimal
+
+
+@dataclass(frozen=True)
+class FetchedPrice:
+    """A closing price fetched from a price source, kept apart from the manual one of its day."""
+
     security_id: int
     date: date
     price: Decimal

@@ -1,8 +1,9 @@
+from collections.abc import Sequence
 from datetime import date
 from types import TracebackType
 from typing import Protocol, Self
 
-from orderbuch.domain.model import Dividend, ManualPrice, Security, Trade
+from orderbuch.domain.model import Dividend, FetchedPrice, ManualPrice, Security, Trade
 
 
 class SecurityRepository(Protocol):
@@ -24,6 +25,8 @@ class TradeRepository(Protocol):
 class PriceRepository(Protocol):
     def upsert_manual(self, mp: ManualPrice) -> None: ...
     def for_security(self, id: int) -> list[ManualPrice]: ...
+    def upsert_fetched(self, prices: Sequence[FetchedPrice]) -> None: ...
+    def fetched_for_security(self, id: int) -> list[FetchedPrice]: ...
 
 
 class DividendRepository(Protocol):
