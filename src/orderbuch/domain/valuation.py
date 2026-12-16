@@ -9,6 +9,7 @@ from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
     FetchedPrice,
+    Listing,
     ManualPrice,
     PriceOrigin,
     PricePoint,
@@ -120,6 +121,15 @@ def price_series(
     for m in manual:
         by_day[m.date] = (m.price, PriceOrigin.MANUAL)
     return [(day, price, origin) for day, (price, origin) in sorted(by_day.items())]
+
+
+def choose_listing(isin: str, listings: Sequence[Listing]) -> Listing | None:
+    """The listing at XETRA in EUR, else the first in EUR; prices in other currencies stay out.
+
+    A search may also return other securities, so only listings of this ISIN count.
+    """
+    in_eur = [x for x in listings if x.isin == isin and x.currency == "EUR"]
+    return next((x for x in in_eur if x.exchange == "XETRA"), in_eur[0] if in_eur else None)
 
 
 def trade_marks(trades: Sequence[Trade]) -> list[tuple[date, TradeKind, int, Decimal]]:

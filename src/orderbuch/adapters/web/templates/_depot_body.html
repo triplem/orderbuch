@@ -1,0 +1,23 @@
+<div id="depot-body">
+{% if report is not none %}
+{% set stored = report.results|selectattr("price")|map(attribute="security.name")|list %}
+<div class="result{% if report.aborted %} err{% endif %}">
+{% if report.aborted %}
+<strong>Abruf abgebrochen: {{ report.aborted }}</strong>
+<ul>
+  {% for result in report.results if result.problem %}<li class="err">{{ result.security.name }}: {{ result.problem }}</li>{% endfor %}
+  {% if stored %}<li>Gespeichert: {{ stored|join(", ") }}</li>{% endif %}
+  <li>Ohne Kurs: {{ report.missing|map(attribute="name")|join(", ") }}</li>
+</ul>
+{% else %}
+<strong>Abruf vom {{ today|german_date }}</strong>
+<ul>
+  {% for result in report.results %}
+  {% if result.price %}<li>{{ result.security.name }}: {{ result.price.price|eur }} € vom {{ result.price.date|german_date }}</li>{% else %}<li class="err">{{ result.security.name }}: {{ result.problem }}</li>{% endif %}
+  {% endfor %}
+</ul>
+{% endif %}
+</div>
+{% endif %}
+{% include "_depot_table.html" %}
+</div>

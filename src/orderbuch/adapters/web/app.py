@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, cast
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -18,6 +18,7 @@ from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
     DividendForm,
+    FetchReport,
     PurchaseForm,
     SaleForm,
     Security,
@@ -137,23 +138,34 @@ _TEMPLATES.env.globals["DepotColumn"] = DepotColumn
 _TEMPLATES.env.globals["depot_url"] = depot_url
 
 
-def _depot_response(request: Request, view: DepotView) -> HTMLResponse:
+def _depot_response(
+    request: Request, view: DepotView, report: FetchReport | None = None
+) -> HTMLResponse:
     """The whole page, or only the table when a heading, the switch or the menu swaps it.
 
-    When htmx restores a view it no longer holds, it needs the whole page.
+    When htmx restores a view it no longer holds, it needs the whole page. A fetch of prices
+    swaps the table together with its report.
     """
     swap = _is_htmx(request) and "HX-History-Restore-Request" not in request.headers
-    depot = _orderbook(request).depot(
-        include_closed=view.closed, sort=view.sort, descending=view.descending
-    )
+    orderbook = _orderbook(request)
+    depot = orderbook.depot(include_closed=view.closed, sort=view.sort, descending=view.descending)
     # Hidden closed positions still need the table and its switch; ask for them only if needed.
-    has_positions = bool(depot.positions) or bool(
-        _orderbook(request).depot(include_closed=True).positions
-    )
-    context = {"depot": depot, "view": view, "has_positions": has_positions}
-    response = _TEMPLATES.TemplateResponse(
-        request, "_depot_table.html" if swap else "depot.html", context
-    )
+    has_positions = bool(depot.positions) or bool(orderbook.depot(include_closed=True).positions)
+    context = {
+        "depot": depot,
+        "view": view,
+        "has_positions": has_positions,
+        "can_fetch": orderbook.can_fetch(),
+        "key_path": request.app.state.key_path,
+        "report": report,
+        "today": orderbook.today(),
+    }
+    template = "depot.html"
+    if report is not None:
+        template = "_depot_body.html"
+    elif swap:
+        template = "_depot_table.html"
+    response = _TEMPLATES.TemplateResponse(request, template, context)
     # The same address answers with a table or a page, so a cache must not mix them up.
     response.headers["Vary"] = "HX-Request"
     return response
@@ -181,6 +193,32 @@ def depot_page(
     response = _depot_response(request, view)
     response.headers["HX-Push-Url"] = depot_url(view)
     return response
+
+
+def _current_view(request: Request) -> DepotView:
+    """The view of the page the button was clicked on, whose address htmx sends along.
+
+    The table swaps its view without reloading the button, so the address is the only place
+    that knows the current view.
+    """
+    query = parse_qs(urlsplit(request.headers.get("HX-Current-URL", "")).query)
+
+    def first(name: str) -> str:
+        return query.get(name, [""])[0]
+
+    return parse_view(first("sort"), first("dir"), first("hide"), first("closed"))
+
+
+@router.post("/prices/fetch")
+def fetch_post(request: Request) -> Response:
+    """Fetch the prices of the open positions and show the table with what was stored."""
+    orderbook = _orderbook(request)
+    if not orderbook.can_fetch():
+        raise HTTPException(status_code=409, detail="Kein Schlüssel für EODHD")
+    report = orderbook.fetch_prices()
+    if not _is_htmx(request):
+        return RedirectResponse("/", status_code=303)
+    return _depot_response(request, _current_view(request), report)
 
 
 def _share(s: Share) -> dict[str, object]:
@@ -549,9 +587,11 @@ def price_post(
     return RedirectResponse(f"/positions/{security_id}", status_code=303)
 
 
-def create_app(orderbook: Orderbook) -> FastAPI:
+def create_app(orderbook: Orderbook, key_path: Path | None = None) -> FastAPI:
+    """key_path is the key file the orderbook reads, named on the depot when it is missing."""
     app = FastAPI(title="Orderbuch", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.orderbook = orderbook
+    app.state.key_path = key_path
     app.include_router(router)
     app.mount("/static", StaticFiles(directory=_HERE / "static"), name="static")
     return app

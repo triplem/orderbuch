@@ -1,9 +1,10 @@
 from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
 from types import TracebackType
 from typing import Protocol, Self
 
-from orderbuch.domain.model import Dividend, FetchedPrice, ManualPrice, Security, Trade
+from orderbuch.domain.model import Dividend, FetchedPrice, Listing, ManualPrice, Security, Trade
 
 
 class SecurityRepository(Protocol):
@@ -62,3 +63,12 @@ class UnitOfWork(Protocol):
 
 class Clock(Protocol):
     def today(self) -> date: ...
+
+
+class PriceSourceError(Exception):
+    """The price source failed; the message is German and never holds the key (ADR-0008)."""
+
+
+class PriceSource(Protocol):
+    def search(self, isin: str) -> list[Listing]: ...
+    def history(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]: ...

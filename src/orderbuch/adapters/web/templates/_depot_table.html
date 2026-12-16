@@ -35,7 +35,7 @@
   {% if position.closed %}
   <tr class="closed"><td>{{ name }} <span class="tag">geschlossen</span></td>{% call cell(DepotColumn.QUANTITY) %}0{% endcall %}{% for column in [DepotColumn.PRICE, DepotColumn.COST, DepotColumn.MARKET_VALUE, DepotColumn.GAIN] %}{% call cell(column) %}{{ None|eur }}{% endcall %}{% endfor %}{% call cell(DepotColumn.GAIN_PCT) %}{{ None|pct }}{% endcall %}{{ realized(position) }}</tr>
   {% else %}
-  <tr><td>{{ name }}</td>{% call cell(DepotColumn.QUANTITY) %}{{ position.quantity }}{% endcall %}{% call cell(DepotColumn.PRICE) %}{{ position.price.price|eur }} <span class="tag">{{ "manuell" if position.price.origin == "MANUAL" else "Order" }}</span>{% endcall %}{{ gains(position) }}{{ realized(position) }}</tr>
+  <tr><td>{{ name }}</td>{% call cell(DepotColumn.QUANTITY) %}{{ position.quantity }}{% endcall %}{% call cell(DepotColumn.PRICE) %}{{ position.price.price|eur }} <span class="tag">{{ {"MANUAL": "manuell", "FETCHED": "abgerufen"}.get(position.price.origin, "Order") }}</span>{% endcall %}{{ gains(position) }}{{ realized(position) }}</tr>
   {% endif %}
   {% endfor %}
   <tr class="sum"><td>Summe</td>{% call cell(DepotColumn.QUANTITY) %}{% endcall %}{% call cell(DepotColumn.PRICE) %}{% endcall %}{{ gains(depot) }}{{ realized(depot) }}</tr>

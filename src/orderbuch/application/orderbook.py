@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.history import HistoryPoint, SecurityData, depot_history
@@ -8,14 +8,19 @@ from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
     DividendForm,
+    FetchedPrice,
+    FetchReport,
+    FetchResult,
     ManualPrice,
+    PriceOrigin,
+    PricePoint,
     PurchaseForm,
     SaleForm,
     Security,
     Trade,
     TradeKind,
 )
-from orderbuch.domain.ports import Clock, UnitOfWork
+from orderbuch.domain.ports import Clock, PriceSource, PriceSourceError, UnitOfWork
 from orderbuch.domain.validation import (
     DIVIDENDS_FIRST,
     DUPLICATE_ISIN,
@@ -35,12 +40,18 @@ from orderbuch.domain.valuation import (
     PositionValue,
     Share,
     allocation,
+    choose_listing,
     price_series,
     sort_positions,
     trade_marks,
     value_depot,
     value_position,
 )
+
+NOT_FOUND = "bei EODHD nicht gefunden"
+NO_EUR = "kein Kurs in EUR gefunden"
+# The first fetch of a security fills its price chart and the history of the depot (AC-3).
+_HISTORY_DAYS = 365
 
 
 @dataclass(frozen=True)
@@ -94,9 +105,16 @@ def _dividends_first(uow: UnitOfWork, purchase_id: int, security_id: int) -> lis
 
 
 class Orderbook:
-    def __init__(self, uow_factory: Callable[[], UnitOfWork], clock: Clock) -> None:
+    def __init__(
+        self,
+        uow_factory: Callable[[], UnitOfWork],
+        clock: Clock,
+        price_source: PriceSource | None = None,
+    ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+        # None while no key file is readable; the orderbook then works without fetching.
+        self._price_source = price_source
 
     def today(self) -> date:
         """The day of the clock, so that an adapter needs no clock of its own."""
@@ -258,6 +276,48 @@ class Orderbook:
                 return [FieldError("security_id", UNKNOWN_SECURITY)]
             uow.prices.upsert_manual(ManualPrice(security_id, day, price))
         return []
+
+    def can_fetch(self) -> bool:
+        return self._price_source is not None
+
+    def fetch_prices(self) -> FetchReport:
+        """Fetch the last close of every open position, and a year of closes the first time.
+
+        Each security is stored in its own transaction, so an error of the source keeps the
+        prices stored before it and leaves the rest without a price (AC-6).
+        """
+        source = self._price_source
+        if source is None:
+            raise ValueError("Ohne Kursquelle gibt es keinen Abruf.")
+        securities = [p.security for p in self.depot().positions]
+        results: list[FetchResult] = []
+        for index, security in enumerate(securities):
+            try:
+                results.append(self._fetch_security(source, security))
+            except PriceSourceError as error:
+                return FetchReport(results, str(error), securities[index:])
+        return FetchReport(results, None, [])
+
+    def _fetch_security(self, source: PriceSource, security: Security) -> FetchResult:
+        assert security.id is not None  # noqa: S101 - a stored security always has an id
+        listings = source.search(security.isin)
+        listing = choose_listing(security.isin, listings)
+        if listing is None:
+            found = any(x.isin == security.isin for x in listings)
+            return FetchResult(security, None, NO_EUR if found else NOT_FOUND)
+        with self._uow_factory() as uow:
+            first = not uow.prices.fetched_for_security(security.id)
+        history = []
+        if first:
+            since = self._clock.today() - timedelta(days=_HISTORY_DAYS)
+            history = source.history(listing.code, listing.exchange, since)
+        # The close of the search comes last, so it wins over a history entry of its day.
+        prices = [FetchedPrice(security.id, day, price) for day, price in history]
+        prices.append(FetchedPrice(security.id, listing.close_date, listing.close))
+        with self._uow_factory() as uow:
+            uow.prices.upsert_fetched(prices)
+        point = PricePoint(listing.close_date, listing.close, PriceOrigin.FETCHED)
+        return FetchResult(security, point, None)
 
     def securities(self) -> list[Security]:
         with self._uow_factory() as uow:

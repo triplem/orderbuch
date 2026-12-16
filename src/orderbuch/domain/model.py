@@ -93,6 +93,36 @@ class PricePoint:
 
 
 @dataclass(frozen=True)
+class Listing:
+    """An entry of the search of a price source: one exchange that trades the security."""
+
+    code: str
+    exchange: str
+    currency: str
+    isin: str
+    close: Decimal
+    close_date: date
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    """The price stored for a security, or the problem that left it without one."""
+
+    security: Security
+    price: PricePoint | None
+    problem: str | None
+
+
+@dataclass(frozen=True)
+class FetchReport:
+    """A fetch of prices; aborted says why it stopped, missing names the securities not reached."""
+
+    results: list[FetchResult]
+    aborted: str | None
+    missing: list[Security]
+
+
+@dataclass(frozen=True)
 class PurchaseForm:
     """The purchase form as typed, so a rejected form can be shown again unchanged."""
 
