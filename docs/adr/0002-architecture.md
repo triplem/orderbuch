@@ -34,7 +34,7 @@ four layers:
   Verträgen in `pyproject.toml`: einen Schichtenvertrag, einen
   Unabhängigkeitsvertrag für die Adapter und einen Verbotsvertrag, der
   `domain` und `application` Technik wie `fastapi`, `sqlite3`,
-  `pdfplumber` und HTTP-Clients verbietet.
+  `pypdf` und HTTP-Clients verbietet.
 - Abgeleitete Werte (FIFO-Zuordnung, Gewinne, Verlauf) werden nie
   gespeichert, sondern bei jeder Anzeige aus den Rohdaten berechnet.
 - Der Server lauscht nur auf 127.0.0.1.
@@ -55,3 +55,8 @@ four layers:
   Ablaufsteuerung.
 - **Klassische Schichten mit Datenbankzugriff im Kern:** die Rechenregeln
   wären nur mit Datenbank testbar.
+
+## History
+
+- 2026-12-16, ext-0012: Beispiel im Verbotsvertrag nennt pypdf statt
+  pdfplumber (ADR-0001).

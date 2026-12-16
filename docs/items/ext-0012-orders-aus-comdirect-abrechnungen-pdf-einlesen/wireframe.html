@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0012 · Import</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:60rem;color:#222}
+h1{font-size:1.4rem}h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+.btn{display:inline-block;padding:.35rem .8rem;border:1px solid #446;border-radius:4px;background:#eef}
+.btn[aria-disabled=true]{opacity:.45}
+.file{display:inline-block;padding:.35rem .8rem;border:1px solid #999;border-radius:4px;background:#fff}
+.result{border:1px solid #ccc;background:#fafafa;padding:.5rem 1rem;margin:1rem 0}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.3rem;text-align:right}
+td:nth-child(-n+3),th:nth-child(-n+3),td:last-child,th:last-child{text-align:left}
+.tag{font-size:.75rem;border:1px solid #999;border-radius:3px;padding:0 .3rem}
+.ok{color:#060}.err{color:#a00}.note{color:#555;font-size:.85rem}
+a{color:#335}
+</style>
+</head>
+<body>
+
+<h2>Depot mit Link zum Import (AC-1)</h2>
+<h1>Depot</h1>
+<p><a href="#">Kauf erfassen</a> · <a href="#">Import</a> · <span class="btn">Kurse abrufen</span></p>
+
+<h2>Leere Importseite (AC-1)</h2>
+<h1>Import</h1>
+<p>Wertpapierabrechnungen der comdirect (PDF, Kauf und Verkauf). Mehrere Dateien auf einmal sind möglich; gespeichert wird erst nach „Übernehmen“.</p>
+<p><span class="file">Dateien auswählen …</span> <span class="note">keine Datei ausgewählt</span></p>
+<p><span class="btn" aria-disabled="true">Vorschau</span></p>
+
+<h2>Vorschau (AC-2, AC-4, AC-5, AC-6, AC-7)</h2>
+<h1>Import</h1>
+<p><span class="file">Dateien auswählen …</span> <span class="note">6 Dateien ausgewählt</span> <span class="btn">Vorschau</span></p>
+<div class="result">
+<strong>Vorschau: 3 Orders werden übernommen, 2 abgewiesen, 2 Dateien nicht gelesen</strong>
+<table>
+<tr><th>Art</th><th>Wertpapier</th><th>Geschäftstag</th><th>Stück</th><th>Kurs</th><th>Kosten</th><th>Börse</th><th>Ergebnis</th></tr>
+<tr><td>Kauf</td><td>Welt-ETF <span class="tag">neues Wertpapier</span></td><td>12.03.2019</td><td>20</td><td>50,10 €</td><td>5,90 €</td><td>XETRA</td><td class="ok">wird übernommen</td></tr>
+<tr><td>Kauf</td><td>Welt-ETF</td><td>04.06.2019</td><td>15</td><td>51,30 €</td><td>5,90 €</td><td>XETRA</td><td class="ok">wird übernommen</td></tr>
+<tr><td>Verkauf</td><td>Welt-ETF</td><td>28.10.2020</td><td>15</td><td>55,20 €</td><td>6,40 €</td><td>GETTEX</td><td class="ok">wird übernommen</td></tr>
+<tr><td>Kauf</td><td>Beispiel-Aktie</td><td>02.02.2018</td><td>10</td><td>120,00 €</td><td>9,90 €</td><td>TRADEGATE</td><td class="err">schon vorhanden</td></tr>
+<tr><td>Verkauf</td><td>Nischen-Fonds</td><td>15.05.2020</td><td>30</td><td>12,00 €</td><td>3,90 €</td><td>GETTEX</td><td class="err">nicht gedeckt: 20 St. vorhanden, 30 St. verkauft</td></tr>
+</table>
+<p class="err">Nicht gelesen:</p>
+<ul class="err">
+<li>Ertragsgutschrift_2020.pdf: keine Wertpapierabrechnung</li>
+<li>Kauf_USA.pdf: Kurs nicht in EUR</li>
+</ul>
+<p><span class="btn">Übernehmen</span></p>
+</div>
+
+<h2>Doppelt in der Auswahl (AC-6)</h2>
+<table>
+<tr><th>Art</th><th>Wertpapier</th><th>Geschäftstag</th><th>Stück</th><th>Kurs</th><th>Kosten</th><th>Börse</th><th>Ergebnis</th></tr>
+<tr><td>Kauf</td><td>Welt-ETF</td><td>12.03.2019</td><td>20</td><td>50,10 €</td><td>5,90 €</td><td>XETRA</td><td class="ok">wird übernommen</td></tr>
+<tr><td>Kauf</td><td>Welt-ETF</td><td>12.03.2019</td><td>20</td><td>50,10 €</td><td>5,90 €</td><td>XETRA</td><td class="err">doppelt in der Auswahl</td></tr>
+</table>
+
+<h2>Nichts zu übernehmen</h2>
+<div class="result">
+<strong>Vorschau: keine Order wird übernommen</strong>
+<p class="err">Nicht gelesen:</p>
+<ul class="err"><li>scan.pdf: keine lesbare PDF</li></ul>
+<p><span class="btn" aria-disabled="true">Übernehmen</span></p>
+</div>
+
+<h2>Nach „Übernehmen“ (AC-3)</h2>
+<div class="result">
+<strong class="ok">3 Orders übernommen, 2 abgewiesen.</strong>
+<p><a href="#">Zur Depotübersicht</a> · <a href="#">Weitere Dateien einlesen</a></p>
+</div>
+<p class="note">Die Abrechnungen selbst werden nicht gespeichert, nur Art, Wertpapier, Geschäftstag, Stück, Kurs, Kosten, Börse und Ordernummer.</p>
+
+</body>
+</html>
