@@ -42,7 +42,7 @@ class ComdirectReader:
 
 
 def extract_text(data: bytes) -> str:
-    """The text of the first page, laid out as printed; pypdf gives the lines bottom to top."""
+    """The text of the first page, laid out as printed; for real settlements, bottom to top."""
     reader = PdfReader(BytesIO(data))
     if not reader.pages:
         raise ValueError(UNREADABLE)
