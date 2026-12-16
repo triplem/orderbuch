@@ -8,6 +8,7 @@ import pytest
 from orderbuch.adapters.sqlite import OutdatedDataFile, SqliteUnitOfWork, open_database
 from orderbuch.domain.model import (
     Dividend,
+    FetchedPrice,
     ManualPrice,
     Security,
     SecurityType,
@@ -55,8 +56,8 @@ def test_security_and_purchase_survive_reopening(tmp_path: Path) -> None:
     assert str(read.costs) == "0.995"
 
 
-def test_schema_has_user_version_3(connection: sqlite3.Connection) -> None:
-    assert connection.execute("PRAGMA user_version").fetchone() == (3,)
+def test_schema_has_user_version_4(connection: sqlite3.Connection) -> None:
+    assert connection.execute("PRAGMA user_version").fetchone() == (4,)
 
 
 def _file_of_version(path: Path, version: int) -> None:
@@ -67,7 +68,7 @@ def _file_of_version(path: Path, version: int) -> None:
     conn.close()
 
 
-@pytest.mark.parametrize("version", [1, 2, 4])
+@pytest.mark.parametrize("version", [1, 2, 3, 5])
 def test_file_of_another_version_is_rejected_and_left_unchanged(
     tmp_path: Path, version: int
 ) -> None:
@@ -94,7 +95,7 @@ def test_schema_takes_the_english_values(connection: sqlite3.Connection) -> None
     )
     connection.execute(
         "INSERT INTO price (security_id, date, price, source)"
-        " VALUES (1, '2026-12-05', '130', 'MANUAL')"
+        " VALUES (1, '2026-12-05', '130', 'MANUAL'), (1, '2026-12-05', '131', 'FETCHED')"
     )
 
     kinds = connection.execute("SELECT kind FROM trade ORDER BY id").fetchall()
@@ -503,3 +504,52 @@ def test_updated_and_deleted_dividends_survive_reopening(tmp_path: Path) -> None
     assert read == [corrected]
     assert str(read[0].amount) == "3.105"
     assert gone is None
+
+
+def test_fetched_prices_survive_reopening_exactly(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        later = FetchedPrice(security.id, date(2026, 12, 14), Decimal("98.760"))
+        earlier = FetchedPrice(security.id, date(2026, 12, 11), Decimal("97.5"))
+        uow.prices.upsert_fetched([later, earlier])
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        fetched = uow.prices.fetched_for_security(security.id)
+        assert uow.prices.fetched_for_security(99) == []
+    conn.close()
+
+    assert fetched == [earlier, later]
+    assert str(fetched[1].price) == "98.760"
+
+
+def test_second_fetched_price_of_a_day_replaces_the_first(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        uow.prices.upsert_fetched([FetchedPrice(security.id, date(2026, 12, 14), Decimal(98))])
+    with SqliteUnitOfWork(connection) as uow:
+        uow.prices.upsert_fetched([FetchedPrice(security.id, date(2026, 12, 14), Decimal("98.76"))])
+        fetched = uow.prices.fetched_for_security(security.id)
+
+    assert fetched == [FetchedPrice(security.id, date(2026, 12, 14), Decimal("98.76"))]
+    assert connection.execute("SELECT COUNT(*) FROM price").fetchone() == (1,)
+
+
+def test_manual_and_fetched_price_of_a_day_are_kept_apart(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        security = uow.securities.add(WELT_ETF)
+        assert security.id is not None
+        manual = ManualPrice(security.id, date(2026, 12, 14), Decimal("99.00"))
+        fetched = FetchedPrice(security.id, date(2026, 12, 14), Decimal("98.76"))
+        uow.prices.upsert_manual(manual)
+        uow.prices.upsert_fetched([fetched])
+
+    with SqliteUnitOfWork(connection) as uow:
+        assert uow.prices.for_security(security.id) == [manual]
+        assert uow.prices.fetched_for_security(security.id) == [fetched]
+    assert connection.execute("SELECT COUNT(*) FROM price").fetchone() == (2,)

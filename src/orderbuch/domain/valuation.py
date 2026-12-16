@@ -8,6 +8,7 @@ from orderbuch.domain.fifo import OpenLot, RealizedSale, Uncovered, allocate_fif
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
+    FetchedPrice,
     ManualPrice,
     PriceOrigin,
     PricePoint,
@@ -73,15 +74,26 @@ def _newest_first(trades: Sequence[Trade]) -> list[Trade]:
     return sorted(reversed(trades), key=lambda p: p.date, reverse=True)
 
 
+# On one day a manual price wins over a fetched one, and both win over the price of an order
+# (ext-0011, AC-5).
+_RANK = {PriceOrigin.MANUAL: 2, PriceOrigin.FETCHED: 1, PriceOrigin.ORDER: 0}
+
+
 def current_price(
-    manual: Sequence[ManualPrice], trades: Sequence[Trade], as_of: date
+    manual: Sequence[ManualPrice],
+    trades: Sequence[Trade],
+    as_of: date,
+    fetched: Sequence[FetchedPrice] = (),
 ) -> PricePoint | None:
-    """The newest of the manual prices and the order price up to as_of; a manual price wins its day.
+    """The newest of the manual, fetched and order prices up to as_of, ranked within a day.
 
     Prices after as_of are not known yet on that day, so a past day is valued as it was then.
     """
     candidates = [
         PricePoint(m.date, m.price, PriceOrigin.MANUAL) for m in manual if m.date <= as_of
+    ]
+    candidates += [
+        PricePoint(f.date, f.price, PriceOrigin.FETCHED) for f in fetched if f.date <= as_of
     ]
     known = [t for t in trades if t.date <= as_of]
     if known:
@@ -89,18 +101,22 @@ def current_price(
         candidates.append(PricePoint(newest.date, newest.price, PriceOrigin.ORDER))
     if not candidates:
         return None
-    return max(candidates, key=lambda c: (c.date, c.origin is PriceOrigin.MANUAL))
+    return max(candidates, key=lambda c: (c.date, _RANK[c.origin]))
 
 
 def price_series(
-    trades: Sequence[Trade], manual: Sequence[ManualPrice]
+    trades: Sequence[Trade],
+    manual: Sequence[ManualPrice],
+    fetched: Sequence[FetchedPrice] = (),
 ) -> list[tuple[date, Decimal, PriceOrigin]]:
     """Every known price by date, one per day, chosen as current_price chooses on that day."""
     by_day: dict[date, tuple[Decimal, PriceOrigin]] = {}
-    # Later entries overwrite earlier ones, so the order recorded last and then a manual price
-    # win their day, assuming trades come in the order they were recorded.
+    # Later entries overwrite earlier ones, so the order recorded last, then a fetched and then a
+    # manual price win their day, assuming trades come in the order they were recorded.
     for t in trades:
         by_day[t.date] = (t.price, PriceOrigin.ORDER)
+    for f in fetched:
+        by_day[f.date] = (f.price, PriceOrigin.FETCHED)
     for m in manual:
         by_day[m.date] = (m.price, PriceOrigin.MANUAL)
     return [(day, price, origin) for day, (price, origin) in sorted(by_day.items())]
@@ -151,13 +167,14 @@ def value_position(
     dividends: Sequence[Dividend] = (),
     *,
     today: date,
+    fetched: Sequence[FetchedPrice] = (),
 ) -> PositionValue:
     """Value the open shares of a security at its current price and sum its realized gains.
 
     Nothing is rounded here (ADR-0005), and the gains in percent are weighted by cost. The
     return per year counts the market value on the day today.
     """
-    point = current_price(manual, trades, today)
+    point = current_price(manual, trades, today, fetched)
     if point is None or not trades:
         raise ValueError("Eine Position ohne Kauf hat keinen Wert.")
     allocation = allocate_fifo(trades)

@@ -1,10 +1,15 @@
 import json
 import re
+from datetime import date
 from decimal import Decimal
+from sqlite3 import Connection
 from typing import Any
 
 from conftest import ORDER_1_FIELDS, SALE_FIELDS
 from fastapi.testclient import TestClient
+
+from orderbuch.adapters.sqlite import SqliteUnitOfWork
+from orderbuch.domain.model import FetchedPrice
 
 MINUS = "\N{MINUS SIGN}"
 DASH = "\N{EN DASH}"
@@ -221,3 +226,44 @@ def test_position_body_swapped_by_htmx_brings_its_chart_data(client: TestClient)
     assert response.status_code == 200
     assert 'id="chart-data"' in response.text
     assert '"price": 125.00' in response.text
+
+
+def _fetched_price(connection: Connection, day: date, price: str) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        uow.prices.upsert_fetched([FetchedPrice(1, day, Decimal(price))])
+
+
+def test_current_fetched_price_is_marked_fetched(
+    client: TestClient, connection: Connection
+) -> None:
+    _page_with_both_orders(client)
+    _fetched_price(connection, date(2026, 12, 7), "131.20")
+
+    text = _position_text(client)
+
+    assert "Aktueller Kurs 131,20 € · 07.12.2026 · abgerufen" in text
+    assert "Marktwert 1.968,00 €" in text
+
+
+def test_manual_price_of_the_same_day_beats_the_fetched_one_on_the_page(
+    client: TestClient, connection: Connection
+) -> None:
+    _page_with_both_orders(client)
+    _fetched_price(connection, date(2026, 12, 7), "131.20")
+    price = {"date": "2026-12-07", "price": "130,00"}
+    assert client.post("/positions/1/prices", data=price).status_code == 303
+
+    assert "Aktueller Kurs 130,00 € · 07.12.2026 · manuell" in _position_text(client)
+
+
+def test_chart_data_holds_the_fetched_prices(client: TestClient, connection: Connection) -> None:
+    _page_with_both_orders(client)
+    _fetched_price(connection, date(2026, 12, 7), "131.20")
+
+    prices = _position_chart(client)["prices"]
+
+    assert (prices[-1]["day"], prices[-1]["price"], prices[-1]["origin"]) == (
+        "2026-12-07",
+        Decimal("131.20"),
+        "FETCHED",
+    )

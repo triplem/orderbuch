@@ -1,10 +1,12 @@
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
 from orderbuch.domain.model import (
     Dividend,
+    FetchedPrice,
     ManualPrice,
     Security,
     SecurityType,
@@ -148,6 +150,21 @@ class SqlitePriceRepository:
             (id,),
         ).fetchall()
         return [ManualPrice(id, date.fromisoformat(day), Decimal(price)) for day, price in rows]
+
+    def upsert_fetched(self, prices: Sequence[FetchedPrice]) -> None:
+        self._conn.executemany(
+            "INSERT INTO price (security_id, date, price, source) VALUES (?, ?, ?, 'FETCHED')"
+            " ON CONFLICT (security_id, date, source) DO UPDATE SET price = excluded.price",
+            [(fp.security_id, fp.date.isoformat(), str(fp.price)) for fp in prices],
+        )
+
+    def fetched_for_security(self, id: int) -> list[FetchedPrice]:
+        rows = self._conn.execute(
+            "SELECT date, price FROM price WHERE security_id = ? AND source = 'FETCHED'"
+            " ORDER BY date",
+            (id,),
+        ).fetchall()
+        return [FetchedPrice(id, date.fromisoformat(day), Decimal(price)) for day, price in rows]
 
 
 class SqliteDividendRepository:

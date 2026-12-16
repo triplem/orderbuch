@@ -274,12 +274,17 @@ class Orderbook:
                 return None
             trades = uow.trades.for_security(security_id)
             manual = uow.prices.for_security(security_id)
+            fetched = uow.prices.fetched_for_security(security_id)
             dividends = uow.dividends.for_security(security_id)
         # A security without purchases holds nothing, and value_position cannot value it.
         if not trades:
             return None
-        value = value_position(security, trades, manual, dividends, today=self._clock.today())
-        return replace(value, prices=price_series(trades, manual), marks=trade_marks(trades))
+        value = value_position(
+            security, trades, manual, dividends, today=self._clock.today(), fetched=fetched
+        )
+        return replace(
+            value, prices=price_series(trades, manual, fetched), marks=trade_marks(trades)
+        )
 
     def depot(
         self,
@@ -301,6 +306,7 @@ class Orderbook:
                     uow.trades.for_security(s.id),
                     uow.prices.for_security(s.id),
                     uow.dividends.for_security(s.id),
+                    uow.prices.fetched_for_security(s.id),
                 )
                 for s in uow.securities.all()
                 if s.id is not None
@@ -308,7 +314,8 @@ class Orderbook:
         # A security without purchases holds nothing, and value_position cannot value it.
         today = self._clock.today()
         depot = value_depot(
-            [value_position(s, p, m, d, today=today) for s, p, m, d in holdings if p], today=today
+            [value_position(s, p, m, d, today=today, fetched=f) for s, p, m, d, f in holdings if p],
+            today=today,
         )
         shown = [p for p in depot.positions if include_closed or not p.closed]
         return replace(depot, positions=sort_positions(shown, sort, descending))
@@ -320,7 +327,12 @@ class Orderbook:
         """
         with self._uow_factory() as uow:
             holdings = [
-                SecurityData(s, uow.trades.for_security(s.id), uow.prices.for_security(s.id))
+                SecurityData(
+                    s,
+                    uow.trades.for_security(s.id),
+                    uow.prices.for_security(s.id),
+                    uow.prices.fetched_for_security(s.id),
+                )
                 for s in uow.securities.all()
                 if s.id is not None
             ]

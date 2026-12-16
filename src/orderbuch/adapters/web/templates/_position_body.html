@@ -9,7 +9,7 @@
 <div class="facts">
   <div><span>Stück</span>{{ position.quantity }}</div>
   <div><span>Ø-Einstandskurs</span>{{ position.avg_cost|eur }} €</div>
-  <div><span>Aktueller Kurs</span>{{ price.price|eur }} € · {{ price.date|german_date }} · <span class="tag">{{ "manuell" if price.origin == "MANUAL" else "Order" }}</span></div>
+  <div><span>Aktueller Kurs</span>{{ price.price|eur }} € · {{ price.date|german_date }} · <span class="tag">{{ {"MANUAL": "manuell", "FETCHED": "abgerufen"}.get(price.origin, "Order") }}</span></div>
   <div><span>Einstand</span>{{ position.cost|eur }} €</div>
   <div><span>Marktwert</span>{{ position.market|eur }} €</div>
   <div><span>Unrealisierter Gewinn</span><b class="{{ gain_class(position.gain) }}">{{ position.gain|eur }} € · {{ position.gain_pct|pct }} %</b></div>
@@ -25,7 +25,7 @@
 </div>
 <h2>Kursverlauf</h2>
 <div id="price-chart" class="chart" role="img" aria-label="Bekannte Kurse von {{ security.name }} mit Käufen und Verkäufen"></div>
-<p class="note">Kurse aus Orders und manuelle Kurse; jede Kauf- und Verkaufsorder ist an ihrem Tag markiert.</p>
+<p class="note">Kurse aus Orders, abgerufene und manuelle Kurse; jede Kauf- und Verkaufsorder ist an ihrem Tag markiert.</p>
 <script type="application/json" id="chart-data">{{ chart_data | tojson }}</script>
 <a class="btn" href="/positions/{{ security.id }}/sales/new">Verkauf erfassen</a>
 <a class="btn" href="/positions/{{ security.id }}/dividends/new">Dividende erfassen</a>
@@ -75,5 +75,5 @@
   {{ field("price", "Kurs (€) *", errors, price_fields.price, attrs='inputmode="decimal"') }}
   <button type="submit">Kurs speichern</button>
 </form>
-<p class="note">Ein zweiter Kurs am selben Datum ersetzt den ersten. Ohne manuellen Kurs gilt der Kaufkurs der jüngsten Order, angezeigt als <span class="tag">Order</span>.</p>
+<p class="note">Ein zweiter Kurs am selben Datum ersetzt den ersten. Ohne manuellen Kurs gilt ein abgerufener Kurs, angezeigt als <span class="tag">abgerufen</span>, sonst der Kaufkurs der jüngsten Order, angezeigt als <span class="tag">Order</span>; am selben Tag gilt der manuelle vor dem abgerufenen vor dem der Order.</p>
 </div>
