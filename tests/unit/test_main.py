@@ -3,8 +3,12 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from orderbuch.main import LocalClock, default_data_path, main
+from orderbuch.main import LocalClock, default_data_path, default_key_path, main
+
+KEY = "fake-eodhd-key-4711"  # synapse:allow-secret
 
 
 def test_default_data_path_follows_xdg_data_home() -> None:
@@ -44,14 +48,96 @@ def test_data_file_of_an_older_format_exits_with_2(
     )
 
 
-def _record_runs(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+def test_default_key_path_follows_xdg_config_home() -> None:
+    assert default_key_path({"XDG_CONFIG_HOME": "/conf"}) == Path("/conf/orderbuch/eodhd.key")
+
+
+@pytest.mark.parametrize("env", [{}, {"XDG_CONFIG_HOME": ""}])
+def test_default_key_path_without_xdg_config_home(env: dict[str, str]) -> None:
+    assert default_key_path(env) == Path.home() / ".config/orderbuch/eodhd.key"
+
+
+def _record_runs(
+    monkeypatch: pytest.MonkeyPatch, apps: list[FastAPI] | None = None
+) -> list[dict[str, object]]:
     calls: list[dict[str, object]] = []
 
-    def run(_app: object, **options: object) -> None:
+    def run(app: FastAPI, **options: object) -> None:
         calls.append(options)
+        if apps is not None:
+            apps.append(app)
 
     monkeypatch.setattr("orderbuch.main.uvicorn.run", run)
     return calls
+
+
+def _serve(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+    apps: list[FastAPI] = []
+    _record_runs(monkeypatch, apps)
+    main(argv)
+    return apps[0]
+
+
+def test_eodhd_key_option_names_the_key_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key_file = tmp_path / "geheim.key"
+    key_file.write_text(f"  {KEY}\n")
+
+    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch)
+
+    assert app.state.orderbook.can_fetch()
+    assert app.state.key_path == key_file
+    page = TestClient(app).get("/").text
+    assert "Kurse abrufen" in page
+    assert "Kein Schlüssel" not in page
+    assert KEY not in page
+
+
+def test_key_file_is_read_from_the_config_home_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    key_file = tmp_path / "orderbuch" / "eodhd.key"
+    key_file.parent.mkdir()
+    key_file.write_text(KEY)
+
+    app = _serve(["--data", str(tmp_path / "t.db")], monkeypatch)
+
+    assert app.state.orderbook.can_fetch()
+    assert app.state.key_path == key_file
+
+
+def test_a_missing_key_file_locks_the_fetch_and_names_the_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key_file = tmp_path / "fehlt.key"
+
+    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch)
+
+    assert not app.state.orderbook.can_fetch()
+    assert app.state.key_path == key_file
+    assert f"Kein Schlüssel für EODHD: {key_file} fehlt." in TestClient(app).get("/").text
+
+
+@pytest.mark.parametrize("content", ["", "  \n"])
+def test_an_empty_key_file_locks_the_fetch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str
+) -> None:
+    key_file = tmp_path / "leer.key"
+    key_file.write_text(content)
+
+    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch)
+
+    assert not app.state.orderbook.can_fetch()
+
+
+def test_a_key_path_that_is_a_directory_locks_the_fetch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(tmp_path)], monkeypatch)
+
+    assert not app.state.orderbook.can_fetch()
 
 
 def test_main_creates_the_directory_and_serves_on_localhost(
@@ -69,6 +155,7 @@ def test_main_creates_the_directory_and_serves_on_localhost(
 def test_main_uses_default_path_and_port(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _record_runs(monkeypatch)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
 
     main([])
 
