@@ -3,6 +3,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from conftest import ORDER_1_FIELDS
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -58,24 +59,28 @@ def test_default_key_path_without_xdg_config_home(env: dict[str, str]) -> None:
 
 
 def _record_runs(
-    monkeypatch: pytest.MonkeyPatch, apps: list[FastAPI] | None = None
+    monkeypatch: pytest.MonkeyPatch, served: list[tuple[FastAPI, str]] | None = None
 ) -> list[dict[str, object]]:
     calls: list[dict[str, object]] = []
 
     def run(app: FastAPI, **options: object) -> None:
         calls.append(options)
-        if apps is not None:
-            apps.append(app)
+        if served is not None:
+            # main closes the data file once the server stops, so the page is read here,
+            # with an open position, the only depot that shows the fetch.
+            client = TestClient(app, follow_redirects=False)
+            assert client.post("/purchases", data=ORDER_1_FIELDS).status_code == 303
+            served.append((app, client.get("/").text))
 
     monkeypatch.setattr("orderbuch.main.uvicorn.run", run)
     return calls
 
 
-def _serve(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> FastAPI:
-    apps: list[FastAPI] = []
-    _record_runs(monkeypatch, apps)
+def _serve(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> tuple[FastAPI, str]:
+    served: list[tuple[FastAPI, str]] = []
+    _record_runs(monkeypatch, served)
     main(argv)
-    return apps[0]
+    return served[0]
 
 
 def test_eodhd_key_option_names_the_key_file(
@@ -84,11 +89,12 @@ def test_eodhd_key_option_names_the_key_file(
     key_file = tmp_path / "geheim.key"
     key_file.write_text(f"  {KEY}\n")
 
-    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch)
+    app, page = _serve(
+        ["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch
+    )
 
     assert app.state.orderbook.can_fetch()
     assert app.state.key_path == key_file
-    page = TestClient(app).get("/").text
     assert "Kurse abrufen" in page
     assert "Kein Schlüssel" not in page
     assert KEY not in page
@@ -102,7 +108,7 @@ def test_key_file_is_read_from_the_config_home_by_default(
     key_file.parent.mkdir()
     key_file.write_text(KEY)
 
-    app = _serve(["--data", str(tmp_path / "t.db")], monkeypatch)
+    app, _page = _serve(["--data", str(tmp_path / "t.db")], monkeypatch)
 
     assert app.state.orderbook.can_fetch()
     assert app.state.key_path == key_file
@@ -113,11 +119,13 @@ def test_a_missing_key_file_locks_the_fetch_and_names_the_path(
 ) -> None:
     key_file = tmp_path / "fehlt.key"
 
-    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch)
+    app, page = _serve(
+        ["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch
+    )
 
     assert not app.state.orderbook.can_fetch()
     assert app.state.key_path == key_file
-    assert f"Kein Schlüssel für EODHD: {key_file} fehlt." in TestClient(app).get("/").text
+    assert f"Kein Schlüssel für EODHD: {key_file} fehlt." in page
 
 
 @pytest.mark.parametrize("content", ["", "  \n"])
@@ -127,7 +135,9 @@ def test_an_empty_key_file_locks_the_fetch(
     key_file = tmp_path / "leer.key"
     key_file.write_text(content)
 
-    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch)
+    app, _page = _serve(
+        ["--data", str(tmp_path / "t.db"), "--eodhd-key", str(key_file)], monkeypatch
+    )
 
     assert not app.state.orderbook.can_fetch()
 
@@ -135,7 +145,9 @@ def test_an_empty_key_file_locks_the_fetch(
 def test_a_key_path_that_is_a_directory_locks_the_fetch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    app = _serve(["--data", str(tmp_path / "t.db"), "--eodhd-key", str(tmp_path)], monkeypatch)
+    app, _page = _serve(
+        ["--data", str(tmp_path / "t.db"), "--eodhd-key", str(tmp_path)], monkeypatch
+    )
 
     assert not app.state.orderbook.can_fetch()
 
