@@ -4,7 +4,15 @@ from decimal import Decimal
 from types import TracebackType
 from typing import Protocol, Self
 
-from orderbuch.domain.model import Dividend, FetchedPrice, Listing, ManualPrice, Security, Trade
+from orderbuch.domain.model import (
+    Dividend,
+    FetchedPrice,
+    Listing,
+    ManualPrice,
+    Security,
+    Settlement,
+    Trade,
+)
 
 
 class SecurityRepository(Protocol):
@@ -72,3 +80,9 @@ class PriceSourceError(Exception):
 class PriceSource(Protocol):
     def search(self, isin: str) -> list[Listing]: ...
     def history(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]: ...
+
+
+class SettlementReader(Protocol):
+    def read(self, data: bytes) -> Settlement | str:
+        """The settlement in the file, or in German why the file holds none."""
+        ...

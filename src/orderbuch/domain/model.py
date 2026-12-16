@@ -123,6 +123,21 @@ class FetchReport:
 
 
 @dataclass(frozen=True)
+class Settlement:
+    """An order as a bank settlement states it; it has no field for the investor's own data."""
+
+    kind: TradeKind
+    isin: str
+    name: str
+    date: date
+    quantity: int
+    price: Decimal
+    costs: Decimal
+    venue: str
+    order_number: str
+
+
+@dataclass(frozen=True)
 class PurchaseForm:
     """The purchase form as typed, so a rejected form can be shown again unchanged."""
 
