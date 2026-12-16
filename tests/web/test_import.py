@@ -37,7 +37,9 @@ def _files(*names: str) -> list[tuple[str, tuple[str, bytes, str]]]:
 
 
 def _preview(client: TestClient, *names: str, headers: dict[str, str] | None = None) -> str:
-    response = client.post("/import/preview", files=_files(*names), headers=headers or HX)
+    response = client.post(
+        "/import/preview", files=_files(*names), headers=HX if headers is None else headers
+    )
     assert response.status_code == 200
     return str(response.text)
 
@@ -85,7 +87,7 @@ def test_the_empty_import_page_offers_several_pdfs(import_client: TestClient) ->
     assert 'hx-target="#import-result"' in page
     assert re.search(r"<button[^>]*>Vorschau</button>", page)
     assert 'id="import-result"' in page
-    assert "Übernehmen" not in page
+    assert not re.search(r"<button[^>]*>Übernehmen</button>", page)
     assert "gespeichert wird erst nach „Übernehmen“" in page
 
 
@@ -237,9 +239,17 @@ def test_a_file_over_5_mb_is_not_read(import_client: TestClient) -> None:
 
 
 def test_a_preview_without_files_takes_nothing(import_client: TestClient) -> None:
-    empty = [("files", ("", b"", "application/octet-stream"))]
+    # A browser sends one part with an empty file name when no file is chosen; httpx would
+    # leave the file name out, so the body is written here.
+    body = (
+        b"--b\r\n"
+        b'Content-Disposition: form-data; name="files"; filename=""\r\n'
+        b"Content-Type: application/octet-stream\r\n\r\n\r\n"
+        b"--b--\r\n"
+    )
+    headers = HX | {"Content-Type": "multipart/form-data; boundary=b"}
 
-    response = import_client.post("/import/preview", files=empty, headers=HX)
+    response = import_client.post("/import/preview", content=body, headers=headers)
 
     assert response.status_code == 200
     assert _summary(response.text) == "Vorschau: keine Order wird übernommen"
