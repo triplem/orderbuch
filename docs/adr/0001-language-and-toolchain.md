@@ -31,7 +31,7 @@ We will build the project in Python 3.14 and manage it with uv.
   `check` in `pyproject.toml` führt der Reihe nach aus: `uv lock --check`
   und die Prüfungen aus ADR-0002, ADR-0003 und ADR-0004.
 - Laufzeit-Stack: FastAPI mit uvicorn, Jinja2-Templates, HTMX, Apache
-  ECharts, SQLite über die Standardbibliothek, pdfplumber, pyxirr. HTMX und
+  ECharts, SQLite über die Standardbibliothek, pypdf, pyxirr. HTMX und
   ECharts liegen als statische Dateien im Repository, damit die Oberfläche
   offline funktioniert.
 
@@ -56,3 +56,9 @@ We will build the project in Python 3.14 and manage it with uv.
   Wheels haben. **Python 3.13:** endet früher, ohne Vorteil.
 - **Kette direkt in synapse.toml oder nox:** die Kette ist lang und nicht
   einzeln aufrufbar; nox legt eigene Umgebungen an und doppelt sich mit uv.
+
+## History
+
+- 2026-12-16, ext-0012: pypdf statt pdfplumber für den Text der PDFs;
+  pypdf ist reines Python ohne weitere Abhängigkeiten, pdfplumber brächte
+  pdfminer.six, cryptography, Pillow und pypdfium2.

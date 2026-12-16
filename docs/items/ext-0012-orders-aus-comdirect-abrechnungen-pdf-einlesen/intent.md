@@ -6,7 +6,7 @@ title: 'Orders aus comdirect-Abrechnungen (PDF) einlesen'
 description: 'Eine Seite „Import“ liest mehrere Wertpapierabrechnungen der comdirect (PDF, Kauf und Verkauf) auf einmal, zeigt eine Vorschau mit abgewiesenen Dateien und Dubletten und speichert die Orders erst nach „Übernehmen“, nach Datum geordnet.'
 profile: full
 created: '2026-12-16T21:24:58+01:00'
-blast_radius: {files: 18, directories: 9, interfaces: ['GET /import', 'POST /import/preview', 'POST /import', 'Abhängigkeit pdfplumber'], schemas: [], complexity: medium}
+blast_radius: {files: 18, directories: 9, interfaces: ['GET /import', 'POST /import/preview', 'POST /import', 'Abhängigkeit pypdf'], schemas: [], complexity: medium}
 generated:
   by: 'agent/claude-code:claude-opus-5-5'
   at: '2026-12-16T21:24:58+01:00'
@@ -111,15 +111,15 @@ der Datendatei, in der Vorschau, in einer Meldung oder im Log.
     `domain/ports.py` (Port zum Lesen einer Abrechnung);
   - `application/orderbook.py` (Vorschau und Übernahme mit Dubletten
     und FIFO-Deckung);
-  - `adapters/pdf/comdirect.py` neu (pdfplumber);
+  - `adapters/pdf/comdirect.py` neu (pypdf);
   - `adapters/web/app.py`, neu `templates/import.html` und
     `templates/_import_preview.html`, `templates/depot.html` (Link);
   - `main.py` (baut den Leser), `vulture_allowlist.py`;
-  - `pyproject.toml` und `uv.lock` (Abhängigkeit pdfplumber);
+  - `pyproject.toml` und `uv.lock` (Abhängigkeit pypdf);
   - Tests unter `tests/unit/`, `tests/integration/` und `tests/web/`.
 - **Schnittstellen:** die Routen `GET /import`, `POST /import/preview`
-  und `POST /import`; die neue Abhängigkeit pdfplumber, die ADR-0001
-  schon vorsieht.
+  und `POST /import`; die neue Abhängigkeit pypdf (die Spec begründet
+  sie; ADR-0001 nannte bisher pdfplumber).
 - **Schemata:** keine; Orders und Wertpapiere haben alle nötigen Felder.
 - **Sicherheitspfade:** `pyproject.toml` und `uv.lock` sind
   Paketmanager-Konfiguration.

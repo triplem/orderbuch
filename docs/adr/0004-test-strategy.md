@@ -25,7 +25,7 @@ We will keep all tests under `tests/` in three kinds:
 | Art | Ort | Prüft |
 | --- | --- | --- |
 | Unit | `tests/unit/` | `domain` und `application` mit Fakes der Ports; erster Fall ist das Rechenbeispiel des Intents (zwei Käufe, FIFO-Verkauf) |
-| Integration | `tests/integration/` | Adapter gegen echte Technik: SQLite in einer temporären Datei, der PDF-Parser mit anonymisierten Belegen unter `tests/fixtures/`, Kursquellen mit aufgezeichneten Antworten |
+| Integration | `tests/integration/` | Adapter gegen echte Technik: SQLite in einer temporären Datei, der PDF-Parser mit erfundenen Belegen im Aufbau der Bank, die ein PDF-Schreiber unter `tests/` erzeugt, Kursquellen mit aufgezeichneten Antworten |
 | Web | `tests/web/` | Seiten und Formulare über den TestClient von FastAPI |
 
 - Tests greifen nie ins Netz.
@@ -38,7 +38,9 @@ We will keep all tests under `tests/` in three kinds:
 
 - Das erste Commit eines Increments ändert nur `tests/**` und lässt den
   Build scheitern.
-- Echte comdirect-Belege kommen nur anonymisiert ins Repository.
+- Echte Belege kommen nicht ins Repository, auch nicht anonymisiert:
+  Schwärzen übersieht leicht Metadaten oder eine Stelle mit Name, IBAN
+  oder Depotnummer.
 - Ein Adapter für eine externe API braucht aufgezeichnete Antworten.
 
 ## Alternatives considered
@@ -47,3 +49,8 @@ We will keep all tests under `tests/` in three kinds:
   der FIFO- und Grenzfall-Logik.
 - **Zusätzlich 95 % für domain:** gezielter, braucht aber einen zweiten
   Lauf oder ein Prüfskript im Build.
+
+## History
+
+- 2026-12-16, ext-0012: erfundene statt anonymisierter Belege für den
+  PDF-Parser; echte Belege bleiben außerhalb des Repositorys.
