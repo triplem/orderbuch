@@ -51,7 +51,7 @@ def test_depot_has_the_fetch_button_with_its_notice(fetch_client: TestClient) ->
     assert 'hx-target="#depot-body"' in button
     assert "hx-disabled-elt" in button
     assert "hx-indicator" in button
-    assert "disabled>" not in button
+    assert not re.search(r"\sdisabled[\s>]", button)
     assert "Kurse werden abgerufen …" in page
     assert 'id="depot-body"' in page
     assert "Kein Schlüssel für EODHD" not in page
@@ -64,7 +64,8 @@ def test_without_key_file_the_button_is_disabled_and_names_the_path(
 
     page = keyless_client.get("/").text
 
-    assert "disabled" in _button(page)
+    # hx-disabled-elt also holds the word, so look for the attribute itself.
+    assert re.search(r"\sdisabled[\s>]", _button(page))
     assert "Kein Schlüssel für EODHD: /home/anleger/.config/orderbuch/eodhd.key fehlt." in _text(
         page
     )

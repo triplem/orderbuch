@@ -4,7 +4,14 @@
 {% block content %}
 <h1>Depot</h1>
 {% if has_positions %}
+{# The form posts without htmx too; the button then reloads the depot without the report. #}
+<form method="post" action="/prices/fetch">
+  <button type="submit" class="btn" hx-post="/prices/fetch" hx-target="#depot-body" hx-swap="outerHTML" hx-disabled-elt="this" hx-indicator="#fetch-indicator"{% if not can_fetch %} disabled{% endif %}>Kurse abrufen</button>
+  {% if not can_fetch %}<span class="note">Kein Schlüssel für EODHD{% if key_path %}: {{ key_path }} fehlt{% endif %}.</span>{% endif %}
+  <span id="fetch-indicator" class="htmx-indicator note">Kurse werden abgerufen …</span>
+</form>
 {% include "_depot_body.html" %}
+<p class="note">Kurse von EODHD: letzter Schlusskurs, beim ersten Abruf eines Papiers dazu die Tageskurse eines Jahres. Höchstens 20 Abrufe am Tag.</p>
 <p class="note">Sortiert nach der Spalte mit ▲ (aufsteigend) oder ▼ (absteigend); „–“ steht immer am Ende, die Summenzeile immer unten und rechnet wie unsortiert. Gewinn (%) der Summe = Summe Gewinn / Summe Einstand, nicht der Mittelwert der Zeilen. Einstand, Marktwert und Gewinn nur der offenen Stück; „Realisiert“, „Dividenden“ und „Gesamt“ zählen alle Positionen, auch ausgeblendete geschlossene. Gesamt (%) = Gesamt (€) / Einstand aller Käufe, offener und verkaufter Stück; Gesamt (%) der Summe = Summe Gesamt / Summe Einstand aller Käufe. Rendite p. a. (%) der Summe = XIRR aus allen Zahlungen aller Positionen zusammen, auch ausgeblendeter geschlossener, nicht der Mittelwert der Zeilen; „–“: weniger als 365 Tage zwischen erster und letzter Zahlung.</p>
 <a class="btn" href="/purchases/new">Kauf erfassen</a>
 {% else %}
