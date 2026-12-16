@@ -213,6 +213,13 @@ def test_a_wrong_key_is_rejected(base_url: str) -> None:
         b'[{"Code": "EUNL", "Exchange": "XETRA", "Currency": "EUR", "ISIN": "IE00B4L5Y983",'
         b' "previousClose": 98.76, "previousCloseDate": "gestern"}]',
         b"[42]",
+        *(
+            b'[{"Code": "EUNL", "Exchange": "XETRA", "Currency": "EUR", "ISIN": "IE00B4L5Y983",'
+            b' "previousClose": %s, "previousCloseDate": "2026-12-14"}]' % close
+            for close in (b"NaN", b"Infinity", b"true", b"null")
+        ),
+        b'[{"Code": 4711, "Exchange": "XETRA", "Currency": "EUR", "ISIN": "IE00B4L5Y983",'
+        b' "previousClose": 98.76, "previousCloseDate": "2026-12-14"}]',
     ],
 )
 def test_a_search_answer_of_another_shape_is_unexpected(
