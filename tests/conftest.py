@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
 from orderbuch.adapters.web.app import create_app
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import Listing, PurchaseForm, SaleForm
+from orderbuch.domain.model import Listing, PurchaseForm, SaleForm, Settlement, TradeKind
 from orderbuch.domain.ports import PriceSourceError
 
 TODAY = date(2026, 12, 8)
@@ -182,3 +182,28 @@ def keyless_client(connection: Connection) -> TestClient:
     """A client of an orderbook that found no key file at KEY_PATH."""
     orderbook = _orderbook(connection, FETCH_DAY)
     return TestClient(create_app(orderbook, KEY_PATH), follow_redirects=False)
+
+
+# An invented purchase settlement of AC-2 of ext-0012, line by line in the layout of the comdirect.
+PURCHASE_LINES = [
+    "Wertpapierkauf",
+    "Geschäftstag      : 12.03.2019        Ausführungsplatz : XETRA",
+    "Ordernummer       : 000123456789-001",
+    "Wertpapier-Bezeichnung                              WPKNR/ISIN",
+    "Welt-ETF                                            A0RPWH",
+    "Registered Shares o.N.                              IE00B4L5Y983",
+    "St. 20                 EUR 50,10",
+    "Kurswert          : EUR 1.002,00",
+    "Summe Entgelte    : EUR 5,90",
+]
+PURCHASE = Settlement(
+    kind=TradeKind.BUY,
+    isin=WELT_ISIN,
+    name="Welt-ETF",
+    date=date(2019, 3, 12),
+    quantity=20,
+    price=Decimal("50.10"),
+    costs=Decimal("5.90"),
+    venue="XETRA",
+    order_number="000123456789-001",
+)
