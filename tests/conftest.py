@@ -1,4 +1,5 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -11,7 +12,7 @@ from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
 from orderbuch.adapters.web.app import create_app
 from orderbuch.application.orderbook import Orderbook
 from orderbuch.domain.model import Listing, PurchaseForm, SaleForm, Settlement, TradeKind
-from orderbuch.domain.ports import PriceSourceError
+from orderbuch.domain.ports import PriceSourceError, SettlementReader
 
 TODAY = date(2026, 12, 8)
 # The valuation day of the examples of ext-0006; their returns per year hold only on this day.
@@ -91,10 +92,13 @@ def connection(tmp_path: Path) -> Iterator[Connection]:
 
 
 def _orderbook(
-    connection: Connection, day: date, price_source: FakePriceSource | None = None
+    connection: Connection,
+    day: date,
+    price_source: FakePriceSource | None = None,
+    settlement_reader: SettlementReader | None = None,
 ) -> Orderbook:
     factory: Callable[[], SqliteUnitOfWork] = lambda: SqliteUnitOfWork(connection)  # noqa: E731 - a one-line factory reads clearer than a def
-    return Orderbook(factory, FixedClock(day), price_source)
+    return Orderbook(factory, FixedClock(day), price_source, settlement_reader)
 
 
 @pytest.fixture
@@ -207,3 +211,65 @@ PURCHASE = Settlement(
     venue="XETRA",
     order_number="000123456789-001",
 )
+
+# An invented sale of AC-5 of ext-0012 that the purchase of AC-2 covers.
+SALE = Settlement(
+    kind=TradeKind.SELL,
+    isin=WELT_ISIN,
+    name="Welt-ETF",
+    date=date(2020, 10, 28),
+    quantity=15,
+    price=Decimal("55.20"),
+    costs=Decimal("6.40"),
+    venue="GETTEX",
+    order_number="000223456789-001",
+)
+# The sale of AC-5 over more shares than the purchase of AC-2 holds.
+SALE_30 = replace(SALE, quantity=30, order_number="000323456789-001")
+NOT_A_SETTLEMENT = "keine Wertpapierabrechnung"
+NOT_IN_EUR = "Kurs nicht in EUR"
+FRACTIONS = "Bruchstücke werden nicht unterstützt"
+UNREADABLE = "keine lesbare PDF"
+
+# What the fake reader finds in a file; each test file holds its own name as its content.
+SETTLEMENT_FILES: dict[str, Settlement | str] = {
+    "kauf.pdf": PURCHASE,
+    "verkauf.pdf": SALE,
+    "verkauf_30.pdf": SALE_30,
+    "Ertragsgutschrift_2020.pdf": NOT_A_SETTLEMENT,
+    "Kauf_USA.pdf": NOT_IN_EUR,
+    "sparplan.pdf": FRACTIONS,
+    "scan.pdf": UNREADABLE,
+}
+
+
+class FakeSettlementReader:
+    """Reads a file whose content is a file name of SETTLEMENT_FILES, and counts the reads."""
+
+    def __init__(self, files: Mapping[str, Settlement | str] = SETTLEMENT_FILES) -> None:
+        self.files = files
+        self.reads = 0
+
+    def read(self, data: bytes) -> Settlement | str:
+        self.reads += 1
+        return self.files[data.decode()]
+
+
+def upload(*names: str) -> list[tuple[str, bytes]]:
+    """Files for the fake reader: each one holds its own name."""
+    return [(name, name.encode()) for name in names]
+
+
+@pytest.fixture
+def settlement_reader() -> FakeSettlementReader:
+    return FakeSettlementReader()
+
+
+@pytest.fixture
+def import_orderbook(connection: Connection, settlement_reader: FakeSettlementReader) -> Orderbook:
+    return _orderbook(connection, TODAY, settlement_reader=settlement_reader)
+
+
+@pytest.fixture
+def import_client(import_orderbook: Orderbook) -> TestClient:
+    return TestClient(create_app(import_orderbook), follow_redirects=False)

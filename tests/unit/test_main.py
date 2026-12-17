@@ -177,3 +177,11 @@ def test_main_uses_default_path_and_port(tmp_path: Path, monkeypatch: pytest.Mon
 
 def test_local_clock_gives_a_date() -> None:
     assert isinstance(LocalClock().today(), date)
+
+
+def test_main_builds_the_reader_of_comdirect_settlements(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, _page = _serve(["--data", str(tmp_path / "t.db")], monkeypatch)
+
+    assert app.state.orderbook.can_import()

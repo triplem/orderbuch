@@ -14,7 +14,8 @@
 <p class="note">Kurse von EODHD: letzter Schlusskurs, beim ersten Abruf eines Papiers dazu die Tageskurse eines Jahres. Höchstens 20 Abrufe am Tag.</p>
 <p class="note">Sortiert nach der Spalte mit ▲ (aufsteigend) oder ▼ (absteigend); „–“ steht immer am Ende, die Summenzeile immer unten und rechnet wie unsortiert. Gewinn (%) der Summe = Summe Gewinn / Summe Einstand, nicht der Mittelwert der Zeilen. Einstand, Marktwert und Gewinn nur der offenen Stück; „Realisiert“, „Dividenden“ und „Gesamt“ zählen alle Positionen, auch ausgeblendete geschlossene. Gesamt (%) = Gesamt (€) / Einstand aller Käufe, offener und verkaufter Stück; Gesamt (%) der Summe = Summe Gesamt / Summe Einstand aller Käufe. Rendite p. a. (%) der Summe = XIRR aus allen Zahlungen aller Positionen zusammen, auch ausgeblendeter geschlossener, nicht der Mittelwert der Zeilen; „–“: weniger als 365 Tage zwischen erster und letzter Zahlung.</p>
 <a class="btn" href="/purchases/new">Kauf erfassen</a>
+<a class="btn" href="/import">Import</a>
 {% else %}
-<div class="empty">Noch keine Käufe erfasst.<br><a class="btn" href="/purchases/new">Ersten Kauf erfassen</a></div>
+<div class="empty">Noch keine Käufe erfasst.<br><a class="btn" href="/purchases/new">Ersten Kauf erfassen</a> <a class="btn" href="/import">Import</a></div>
 {% endif %}
 {% endblock %}

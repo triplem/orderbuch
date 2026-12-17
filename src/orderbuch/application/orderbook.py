@@ -1,9 +1,10 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.history import HistoryPoint, SecurityData, depot_history
+from orderbuch.domain.imports import classify, settlement_from_fields
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
@@ -11,16 +12,29 @@ from orderbuch.domain.model import (
     FetchedPrice,
     FetchReport,
     FetchResult,
+    ImportPreview,
+    ImportResult,
+    ImportRow,
+    ImportStatus,
     ManualPrice,
     PriceOrigin,
     PricePoint,
     PurchaseForm,
     SaleForm,
     Security,
+    SecurityType,
+    Settlement,
     Trade,
     TradeKind,
+    Unread,
 )
-from orderbuch.domain.ports import Clock, PriceSource, PriceSourceError, UnitOfWork
+from orderbuch.domain.ports import (
+    Clock,
+    PriceSource,
+    PriceSourceError,
+    SettlementReader,
+    UnitOfWork,
+)
 from orderbuch.domain.validation import (
     DIVIDENDS_FIRST,
     DUPLICATE_ISIN,
@@ -52,6 +66,10 @@ NOT_FOUND = "bei EODHD nicht gefunden"
 NO_EUR = "kein Kurs in EUR gefunden"
 # The first fetch of a security fills its price chart and the history of the depot (AC-3).
 _HISTORY_DAYS = 365
+# Limits of one preview (spec ext-0012, Q2).
+MAX_FILES = 50
+MAX_FILE_BYTES = 5 * 1024 * 1024
+TOO_LARGE = "Datei zu groß"
 
 
 @dataclass(frozen=True)
@@ -104,17 +122,49 @@ def _dividends_first(uow: UnitOfWork, purchase_id: int, security_id: int) -> lis
     return []
 
 
+def _classify(uow: UnitOfWork, settlements: Sequence[Settlement]) -> list[ImportRow]:
+    known = {
+        s.isin: s
+        for isin in dict.fromkeys(x.isin for x in settlements)
+        if (s := uow.securities.by_isin(isin)) is not None
+    }
+    trades = {s.id: uow.trades.for_security(s.id) for s in known.values() if s.id is not None}
+    return classify(settlements, known, trades)
+
+
+def _store(uow: UnitOfWork, s: Settlement) -> None:
+    security = uow.securities.by_isin(s.isin) or uow.securities.add(
+        Security(None, s.isin, s.name, SecurityType.ETF)
+    )
+    assert security.id is not None  # noqa: S101 - a stored security always has an id
+    uow.trades.add(
+        Trade(
+            id=None,
+            security_id=security.id,
+            kind=s.kind,
+            date=s.date,
+            quantity=s.quantity,
+            price=s.price,
+            costs=s.costs,
+            venue=s.venue or None,
+            note=f"Ordernummer {s.order_number}",
+        )
+    )
+
+
 class Orderbook:
     def __init__(
         self,
         uow_factory: Callable[[], UnitOfWork],
         clock: Clock,
         price_source: PriceSource | None = None,
+        settlement_reader: SettlementReader | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         # None while no key file is readable; the orderbook then works without fetching.
         self._price_source = price_source
+        self._settlement_reader = settlement_reader
 
     def today(self) -> date:
         """The day of the clock, so that an adapter needs no clock of its own."""
@@ -318,6 +368,56 @@ class Orderbook:
             uow.prices.upsert_fetched(prices)
         point = PricePoint(listing.close_date, listing.close, PriceOrigin.FETCHED)
         return FetchResult(security, point, None)
+
+    def can_import(self) -> bool:
+        return self._settlement_reader is not None
+
+    def preview_import(self, files: Sequence[tuple[str, bytes]]) -> ImportPreview:
+        """Read each file and mark its settlement; nothing is stored.
+
+        The bytes go to the reader only, so nothing of a file but its name and the fields of
+        the order leaves this method (AC-8).
+        """
+        reader = self._settlement_reader
+        if reader is None:
+            raise ValueError("Ohne Leser gibt es keinen Import.")
+        settlements: list[Settlement] = []
+        unread: list[Unread] = []
+        for filename, data in files:
+            result = TOO_LARGE if len(data) > MAX_FILE_BYTES else reader.read(data)
+            if isinstance(result, str):
+                unread.append(Unread(filename, result))
+            else:
+                settlements.append(result)
+        with self._uow_factory() as uow:
+            rows = _classify(uow, settlements)
+        return ImportPreview(rows, unread)
+
+    def import_orders(self, rows: Sequence[Mapping[str, str]]) -> ImportResult | list[FieldError]:
+        """Store the rows still to take, by day; a wrong field in any row stores nothing.
+
+        The rows come back from the page, so they are checked and marked again: an order
+        stored since the preview is not stored twice.
+        """
+        today = self._clock.today()
+        settlements: list[Settlement] = []
+        errors: list[FieldError] = []
+        for number, fields in enumerate(rows, start=1):
+            result = settlement_from_fields(fields, today)
+            if isinstance(result, list):
+                errors.extend(FieldError(e.field, f"Zeile {number}: {e.message}") for e in result)
+            else:
+                settlements.append(result)
+        if errors:
+            return errors
+        with self._uow_factory() as uow:
+            taken = [
+                r.settlement for r in _classify(uow, settlements) if r.status is ImportStatus.TAKEN
+            ]
+            # Purchases first on a day, as the preview played them to cover the sales.
+            for s in sorted(taken, key=lambda s: (s.date, s.kind is TradeKind.SELL)):
+                _store(uow, s)
+        return ImportResult(taken=len(taken), rejected=len(settlements) - len(taken))
 
     def securities(self) -> list[Security]:
         with self._uow_factory() as uow:

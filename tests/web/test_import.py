@@ -1,0 +1,305 @@
+import re
+from sqlite3 import Connection
+
+import pytest
+from conftest import (
+    ORDER_1_FIELDS,
+    PURCHASE_LINES,
+    TODAY,
+    _orderbook,
+)
+from fastapi.testclient import TestClient
+from pdf_writer import write_pdf
+from test_position import _rows, _text
+
+from orderbuch.adapters.pdf.comdirect import ComdirectReader
+from orderbuch.adapters.sqlite import SqliteUnitOfWork
+from orderbuch.adapters.web.app import create_app
+from orderbuch.application.orderbook import MAX_FILE_BYTES, MAX_FILES, Orderbook
+
+HX = {"HX-Request": "true"}
+PDF = "application/pdf"
+PURCHASE_ROW = "Kauf Welt-ETF neues Wertpapier 12.03.2019 20 50,10 € 5,90 € XETRA wird übernommen"
+
+# Invented personal data as a settlement prints it above and beside the order (AC-8).
+PERSONAL = [
+    "Erika Mustermann",
+    "Heidestraße 17",
+    "51147 Köln",
+    "DE02120300000000202051",
+    "Depotnummer 7654321 00",
+]
+
+
+def _files(*names: str) -> list[tuple[str, tuple[str, bytes, str]]]:
+    """Files for the fake reader: each one holds its own name."""
+    return [("files", (name, name.encode(), PDF)) for name in names]
+
+
+def _preview(client: TestClient, *names: str, headers: dict[str, str] | None = None) -> str:
+    response = client.post(
+        "/import/preview", files=_files(*names), headers=HX if headers is None else headers
+    )
+    assert response.status_code == 200
+    return str(response.text)
+
+
+def _hidden(fragment: str) -> dict[str, list[str]]:
+    """The hidden fields of the form Übernehmen, as the browser would send them."""
+    fields: dict[str, list[str]] = {}
+    for name, value in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', fragment):
+        fields.setdefault(name, []).append(value)
+    return fields
+
+
+def _summary(fragment: str) -> str:
+    match = re.search(r"<strong[^>]*>(.*?)</strong>", fragment, re.DOTALL)
+    assert match is not None
+    return _text(match.group(1))
+
+
+def _unread(fragment: str) -> list[str]:
+    return [_text(item) for item in re.findall(r"<li[^>]*>(.*?)</li>", fragment, re.DOTALL)]
+
+
+@pytest.mark.parametrize("bought", [False, True])
+def test_depot_links_to_the_import(import_client: TestClient, bought: bool) -> None:
+    if bought:
+        assert import_client.post("/purchases", data=ORDER_1_FIELDS).status_code == 303
+
+    page = import_client.get("/").text
+
+    assert re.search(r'<a[^>]*href="/import"[^>]*>Import</a>', page)
+
+
+def test_the_empty_import_page_offers_several_pdfs(import_client: TestClient) -> None:
+    response = import_client.get("/import")
+
+    assert response.status_code == 200
+    page = response.text
+    file_input = re.search(r'<input type="file"[^>]*>', page)
+    assert file_input is not None
+    assert 'name="files"' in file_input.group(0)
+    assert "multiple" in file_input.group(0)
+    assert 'accept=".pdf,application/pdf"' in file_input.group(0)
+    assert 'hx-post="/import/preview"' in page
+    assert 'hx-encoding="multipart/form-data"' in page
+    assert 'hx-target="#import-result"' in page
+    assert re.search(r"<button[^>]*>Vorschau</button>", page)
+    assert 'id="import-result"' in page
+    assert not re.search(r"<button[^>]*>Übernehmen</button>", page)
+    assert "gespeichert wird erst nach „Übernehmen“" in page
+
+
+def test_the_preview_shows_the_order_and_stores_nothing(
+    import_client: TestClient, import_orderbook: Orderbook
+) -> None:
+    fragment = _preview(import_client, "kauf.pdf")
+
+    assert PURCHASE_ROW in _rows(fragment)
+    assert _summary(fragment) == "Vorschau: 1 Order wird übernommen, 0 abgewiesen"
+    assert "<nav" not in fragment
+    assert 'id="import-result"' in fragment
+    assert import_orderbook.securities() == []
+
+
+def test_the_preview_names_the_files_it_cannot_read(import_client: TestClient) -> None:
+    fragment = _preview(
+        import_client,
+        "Ertragsgutschrift_2020.pdf",
+        "Kauf_USA.pdf",
+        "kauf.pdf",
+        "sparplan.pdf",
+        "scan.pdf",
+    )
+
+    assert _unread(fragment) == [
+        "Ertragsgutschrift_2020.pdf: keine Wertpapierabrechnung",
+        "Kauf_USA.pdf: Kurs nicht in EUR",
+        "sparplan.pdf: Bruchstücke werden nicht unterstützt",
+        "scan.pdf: keine lesbare PDF",
+    ]
+    assert PURCHASE_ROW in _rows(fragment)
+    assert _summary(fragment) == (
+        "Vorschau: 1 Order wird übernommen, 0 abgewiesen, 4 Dateien nicht gelesen"
+    )
+
+
+def test_the_preview_marks_rejected_orders(import_client: TestClient) -> None:
+    fragment = _preview(import_client, "kauf.pdf", "kauf.pdf", "verkauf_30.pdf")
+
+    rows = _rows(fragment)
+    assert rows[1:] == [
+        PURCHASE_ROW,
+        "Kauf Welt-ETF neues Wertpapier 12.03.2019 20 50,10 € 5,90 € XETRA doppelt in der Auswahl",
+        "Verkauf Welt-ETF neues Wertpapier 28.10.2020 30 55,20 € 6,40 € GETTEX"
+        " nicht gedeckt: 20 St. vorhanden, 30 St. verkauft",
+    ]
+    assert _summary(fragment) == "Vorschau: 1 Order wird übernommen, 2 abgewiesen"
+
+
+def test_hidden_fields_carry_only_the_orders_to_take(import_client: TestClient) -> None:
+    fragment = _preview(import_client, "kauf.pdf", "kauf.pdf", "verkauf_30.pdf", "scan.pdf")
+
+    assert _hidden(fragment) == {
+        "kind": ["BUY"],
+        "isin": ["IE00B4L5Y983"],
+        "name": ["Welt-ETF"],
+        "date": ["2019-03-12"],
+        "quantity": ["20"],
+        "price": ["50.10"],
+        "costs": ["5.90"],
+        "venue": ["XETRA"],
+        "order_number": ["000123456789-001"],
+        "rejected": ["2"],
+    }
+    assert 'hx-post="/import"' in fragment
+    assert re.search(r"<button[^>]*>Übernehmen</button>", fragment)
+
+
+def test_without_an_order_to_take_the_button_is_disabled(import_client: TestClient) -> None:
+    fragment = _preview(import_client, "scan.pdf")
+
+    assert _summary(fragment) == "Vorschau: keine Order wird übernommen, 1 Datei nicht gelesen"
+    assert re.search(r"<button[^>]*disabled[^>]*>Übernehmen</button>", fragment)
+
+
+def test_take_stores_the_orders_and_reports_the_count(
+    import_client: TestClient, connection: Connection
+) -> None:
+    fields = _hidden(_preview(import_client, "verkauf.pdf", "kauf.pdf", "verkauf_30.pdf"))
+
+    response = import_client.post("/import", data=fields, headers=HX)
+
+    assert response.status_code == 200
+    assert _summary(response.text) == "2 Orders übernommen, 1 abgewiesen."
+    assert re.search(r'<a[^>]*href="/"[^>]*>Zur Depotübersicht</a>', response.text)
+    assert re.search(r'<a[^>]*href="/import"[^>]*>Weitere Dateien einlesen</a>', response.text)
+    assert "<nav" not in response.text
+    with SqliteUnitOfWork(connection) as uow:
+        [security] = uow.securities.all()
+        assert security.id is not None
+        trades = uow.trades.for_security(security.id)
+    assert [t.note for t in sorted(trades, key=lambda t: t.id or 0)] == [
+        "Ordernummer 000123456789-001",
+        "Ordernummer 000223456789-001",
+    ]
+
+
+def test_an_order_stored_in_between_counts_as_rejected(import_client: TestClient) -> None:
+    fields = _hidden(_preview(import_client, "kauf.pdf"))
+    assert _summary(import_client.post("/import", data=fields).text) == (
+        "1 Order übernommen, 0 abgewiesen."
+    )
+
+    again = import_client.post("/import", data=fields, headers=HX)
+
+    assert _summary(again.text) == "0 Orders übernommen, 1 abgewiesen."
+
+
+def test_take_with_a_wrong_field_stores_nothing(
+    import_client: TestClient, import_orderbook: Orderbook
+) -> None:
+    fields = _hidden(_preview(import_client, "kauf.pdf")) | {"quantity": ["0"]}
+
+    response = import_client.post("/import", data=fields, headers=HX)
+
+    assert response.status_code == 422
+    assert "Zeile 1: Die Stückzahl muss größer als 0 sein." in response.text
+    assert import_orderbook.securities() == []
+
+
+def test_take_with_fields_of_unequal_length_stores_nothing(
+    import_client: TestClient, import_orderbook: Orderbook
+) -> None:
+    fields = _hidden(_preview(import_client, "kauf.pdf")) | {"isin": []}
+
+    response = import_client.post("/import", data=fields, headers=HX)
+
+    assert response.status_code == 422
+    assert import_orderbook.securities() == []
+
+
+def test_more_than_50_files_are_refused(import_client: TestClient) -> None:
+    fragment = _preview(import_client, *["kauf.pdf"] * (MAX_FILES + 1))
+
+    assert f"Höchstens {MAX_FILES} Dateien auf einmal." in fragment
+    assert "<table" not in fragment
+    assert MAX_FILES == 50
+
+
+def test_a_file_over_5_mb_is_not_read(import_client: TestClient) -> None:
+    big = ("files", ("gross.pdf", b"x" * (MAX_FILE_BYTES + 1), PDF))
+
+    response = import_client.post("/import/preview", files=[big, *_files("kauf.pdf")], headers=HX)
+
+    assert _unread(response.text) == ["gross.pdf: Datei zu groß"]
+    assert PURCHASE_ROW in _rows(response.text)
+    assert MAX_FILE_BYTES == 5 * 1024 * 1024
+
+
+def test_a_preview_without_files_takes_nothing(import_client: TestClient) -> None:
+    # A browser sends one part with an empty file name when no file is chosen; httpx would
+    # leave the file name out, so the body is written here.
+    body = (
+        b"--b\r\n"
+        b'Content-Disposition: form-data; name="files"; filename=""\r\n'
+        b"Content-Type: application/octet-stream\r\n\r\n\r\n"
+        b"--b--\r\n"
+    )
+    headers = HX | {"Content-Type": "multipart/form-data; boundary=b"}
+
+    response = import_client.post("/import/preview", content=body, headers=headers)
+
+    assert response.status_code == 200
+    assert _summary(response.text) == "Vorschau: keine Order wird übernommen"
+
+
+def test_without_htmx_each_route_gives_the_whole_page(import_client: TestClient) -> None:
+    page = _preview(import_client, "kauf.pdf", headers={})
+
+    assert "<nav" in page
+    assert re.search(r'<input type="file"', page)
+    assert PURCHASE_ROW in _rows(page)
+
+    response = import_client.post("/import", data=_hidden(page))
+
+    assert response.status_code == 200
+    assert "<nav" in response.text
+    assert _summary(response.text) == "1 Order übernommen, 0 abgewiesen."
+
+
+def test_without_a_reader_the_routes_answer_409(client: TestClient) -> None:
+    assert client.get("/import").status_code == 409
+    assert client.post("/import/preview", files=_files("kauf.pdf")).status_code == 409
+    assert client.post("/import", data={}).status_code == 409
+
+
+@pytest.fixture
+def pdf_client(connection: Connection) -> TestClient:
+    orderbook = _orderbook(connection, TODAY, settlement_reader=ComdirectReader())
+    return TestClient(create_app(orderbook), follow_redirects=False)
+
+
+def test_a_pdf_goes_from_the_preview_to_the_stored_order(
+    pdf_client: TestClient, connection: Connection
+) -> None:
+    lines = [*PERSONAL[:3], *PURCHASE_LINES[:3], f"IBAN {PERSONAL[3]}  {PERSONAL[4]}"]
+    pdf = write_pdf([*lines, *PURCHASE_LINES[3:]])
+    preview = pdf_client.post(
+        "/import/preview", files=[("files", ("Abrechnung.pdf", pdf, PDF))], headers=HX
+    ).text
+    assert PURCHASE_ROW in _rows(preview)
+
+    result = pdf_client.post("/import", data=_hidden(preview), headers=HX).text
+
+    assert _summary(result) == "1 Order übernommen, 0 abgewiesen."
+    with SqliteUnitOfWork(connection) as uow:
+        [security] = uow.securities.all()
+        assert security.id is not None
+        [trade] = uow.trades.for_security(security.id)
+    assert trade.note == "Ordernummer 000123456789-001"
+    position = pdf_client.get(f"/positions/{security.id}").text
+    assert "Welt-ETF" in position
+    leaks = [p for p in PERSONAL if p in preview + result + position]
+    assert leaks == []

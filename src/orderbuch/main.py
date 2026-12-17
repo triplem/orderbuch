@@ -8,6 +8,7 @@ from pathlib import Path
 
 import uvicorn
 
+from orderbuch.adapters.pdf.comdirect import ComdirectReader
 from orderbuch.adapters.prices.eodhd import EodhdPriceSource
 from orderbuch.adapters.sqlite import OutdatedDataFile, SqliteUnitOfWork, open_database
 from orderbuch.adapters.web.app import create_app
@@ -69,7 +70,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(f"orderbuch: Datendatei {path} lässt sich nicht öffnen: {error}", file=sys.stderr)
         raise SystemExit(2) from error
     key_path: Path = args.eodhd_key or default_key_path(os.environ)
-    orderbook = Orderbook(lambda: SqliteUnitOfWork(conn), LocalClock(), _price_source(key_path))
+    orderbook = Orderbook(
+        lambda: SqliteUnitOfWork(conn), LocalClock(), _price_source(key_path), ComdirectReader()
+    )
     try:
         uvicorn.run(create_app(orderbook, key_path), host="127.0.0.1", port=args.port)
     finally:

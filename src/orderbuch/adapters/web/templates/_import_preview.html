@@ -1,0 +1,47 @@
+<div id="import-result">
+{% if refusal %}
+<div class="result err"><strong>{{ refusal }}</strong></div>
+{% elif errors %}
+<div class="result err">
+  <strong>Nichts übernommen.</strong>
+  <ul>{% for message in errors %}<li class="err">{{ message }}</li>{% endfor %}</ul>
+</div>
+{% elif result %}
+<div class="result">
+  <strong class="pos">{{ result.taken }} {{ "Order" if result.taken == 1 else "Orders" }} übernommen, {{ rejected }} abgewiesen.</strong>
+  <p><a href="/">Zur Depotübersicht</a> · <a href="/import">Weitere Dateien einlesen</a></p>
+</div>
+{% elif preview %}
+<div class="result">
+  <strong>{{ summary }}</strong>
+  {% if preview.rows %}
+  <table>
+    <tr><th>Art</th><th>Wertpapier</th><th>Geschäftstag</th><th>Stück</th><th>Kurs</th><th>Kosten</th><th>Börse</th><th>Ergebnis</th></tr>
+    {% for row in preview.rows %}{% set s = row.settlement %}
+    <tr><td>{{ "Kauf" if s.kind.name == "BUY" else "Verkauf" }}</td><td>{{ s.name }}{% if row.new_security %} <span class="tag">neues Wertpapier</span>{% endif %}</td><td>{{ s.date|german_date }}</td><td>{{ s.quantity }}</td><td>{{ s.price|eur }} €</td><td>{{ s.costs|eur }} €</td><td>{{ s.venue }}</td><td class="{{ 'pos' if row.status.name == 'TAKEN' else 'neg' }}">{{ row.status }}{% if row.detail %}: {{ row.detail }}{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% if preview.unread %}
+  <p class="neg">Nicht gelesen:</p>
+  <ul>{% for file in preview.unread %}<li class="err">{{ file.filename }}: {{ file.reason }}</li>{% endfor %}</ul>
+  {% endif %}
+  {# Only the orders to take travel on, as the fields of the order; nothing else of a file. #}
+  <form method="post" action="/import" hx-post="/import" hx-target="#import-result" hx-swap="outerHTML">
+    {% for row in preview.rows if row.status.name == "TAKEN" %}{% set s = row.settlement %}
+    <input type="hidden" name="kind" value="{{ s.kind.value }}">
+    <input type="hidden" name="isin" value="{{ s.isin }}">
+    <input type="hidden" name="name" value="{{ s.name }}">
+    <input type="hidden" name="date" value="{{ s.date.isoformat() }}">
+    <input type="hidden" name="quantity" value="{{ s.quantity }}">
+    <input type="hidden" name="price" value="{{ s.price|plain }}">
+    <input type="hidden" name="costs" value="{{ s.costs|plain }}">
+    <input type="hidden" name="venue" value="{{ s.venue }}">
+    <input type="hidden" name="order_number" value="{{ s.order_number }}">
+    {% endfor %}
+    <input type="hidden" name="rejected" value="{{ rejected }}">
+    <button type="submit" class="btn"{% if rejected == preview.rows|length %} disabled{% endif %}>Übernehmen</button>
+  </form>
+</div>
+{% endif %}
+</div>

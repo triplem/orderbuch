@@ -6,19 +6,21 @@ from pathlib import Path
 from typing import Annotated, Any, cast
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from fastapi import APIRouter, FastAPI, Form, HTTPException, Query, Request
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import chart_json, eur, pct
-from orderbuch.application.orderbook import Orderbook
+from orderbuch.application.orderbook import MAX_FILE_BYTES, MAX_FILES, Orderbook
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
     DividendForm,
     FetchReport,
+    ImportPreview,
+    ImportStatus,
     PurchaseForm,
     SaleForm,
     Security,
@@ -43,6 +45,8 @@ _TEMPLATES = Jinja2Templates(directory=_HERE / "templates")
 _TEMPLATES.env.filters["eur"] = _or_dash(eur)
 _TEMPLATES.env.filters["pct"] = _or_dash(pct)
 _TEMPLATES.env.filters["german_date"] = _german_date
+# A hidden field carries the exact amount in a form that parse_decimal reads back (ADR-0005).
+_TEMPLATES.env.filters["plain"] = lambda value: f"{value:f}"
 # tojson writes the chart data; its default json.dumps cannot write a Decimal as a number.
 _TEMPLATES.env.policies["json.dumps_function"] = chart_json
 _TEMPLATES.env.policies["json.dumps_kwargs"] = {}
@@ -585,6 +589,111 @@ def price_post(
     if _is_htmx(request):
         return _position_response(request, security_id)
     return RedirectResponse(f"/positions/{security_id}", status_code=303)
+
+
+def _importer(request: Request) -> Orderbook:
+    orderbook = _orderbook(request)
+    if not orderbook.can_import():
+        raise HTTPException(status_code=409, detail="Kein Leser für Abrechnungen")
+    return orderbook
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _preview_summary(preview: ImportPreview) -> str:
+    taken = sum(r.status is ImportStatus.TAKEN for r in preview.rows)
+    rejected = len(preview.rows) - taken
+    parts = [
+        f"{_count(taken, 'Order wird', 'Orders werden')} übernommen"
+        if taken
+        else "keine Order wird übernommen"
+    ]
+    if taken or rejected:
+        parts.append(f"{rejected} abgewiesen")
+    if preview.unread:
+        parts.append(f"{_count(len(preview.unread), 'Datei', 'Dateien')} nicht gelesen")
+    return "Vorschau: " + ", ".join(parts)
+
+
+def _import_response(request: Request, status_code: int = 200, **context: object) -> HTMLResponse:
+    """The whole page, or only the result below the file selection when htmx swaps it."""
+    template = "_import_preview.html" if _is_htmx(request) else "import.html"
+    return _TEMPLATES.TemplateResponse(
+        request, template, _NO_IMPORT | context, status_code=status_code
+    )
+
+
+_NO_IMPORT: dict[str, object] = {"preview": None, "result": None, "errors": [], "refusal": None}
+
+
+@router.get("/import")
+def import_page(request: Request) -> HTMLResponse:
+    _importer(request)
+    return _TEMPLATES.TemplateResponse(request, "import.html", _NO_IMPORT)
+
+
+@router.post("/import/preview")
+def import_preview_post(
+    request: Request, files: Annotated[list[UploadFile] | None, File()] = None
+) -> HTMLResponse:
+    """Read the chosen files into a preview; their bytes stay within this request (AC-8)."""
+    orderbook = _importer(request)
+    chosen = files or []
+    if len(chosen) > MAX_FILES:
+        return _import_response(request, refusal=f"Höchstens {MAX_FILES} Dateien auf einmal.")
+    # One byte over the limit is enough to tell that a file is too large.
+    preview = orderbook.preview_import(
+        [(f.filename or "", f.file.read(MAX_FILE_BYTES + 1)) for f in chosen]
+    )
+    rejected = sum(r.status is not ImportStatus.TAKEN for r in preview.rows)
+    return _import_response(
+        request, preview=preview, summary=_preview_summary(preview), rejected=rejected
+    )
+
+
+_ROW_FIELDS = (
+    "kind",
+    "isin",
+    "name",
+    "date",
+    "quantity",
+    "price",
+    "costs",
+    "venue",
+    "order_number",
+)
+
+
+class ImportFields(BaseModel):
+    """The hidden fields of the preview: one list per field, one entry per order to take."""
+
+    kind: list[str] = []
+    isin: list[str] = []
+    name: list[str] = []
+    date: list[str] = []
+    quantity: list[str] = []
+    price: list[str] = []
+    costs: list[str] = []
+    venue: list[str] = []
+    order_number: list[str] = []
+    rejected: str = ""  # the rows the preview did not offer to take, counted in the result
+
+
+@router.post("/import")
+def import_post(request: Request, fields: Annotated[ImportFields, Form()]) -> HTMLResponse:
+    orderbook = _importer(request)
+    columns = [getattr(fields, name) for name in _ROW_FIELDS]
+    if len({len(column) for column in columns}) > 1:
+        errors = ["Die Vorschau ist unvollständig; bitte die Dateien neu einlesen."]
+        return _import_response(request, 422, errors=errors)
+    rows = [dict(zip(_ROW_FIELDS, values, strict=True)) for values in zip(*columns, strict=True)]
+    result = orderbook.import_orders(rows)
+    if isinstance(result, list):
+        return _import_response(request, 422, errors=[e.message for e in result])
+    earlier = int(fields.rejected) if fields.rejected.isdecimal() else 0
+    return _import_response(request, result=result, rejected=result.rejected + earlier)
 
 
 def create_app(orderbook: Orderbook, key_path: Path | None = None) -> FastAPI:

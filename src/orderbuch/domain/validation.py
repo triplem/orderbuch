@@ -84,7 +84,7 @@ def _parse_date(text: str) -> date | None:
         return None
 
 
-class _Collector:
+class Collector:
     """Collects one error per field so the form can name every problem at once."""
 
     def __init__(self) -> None:
@@ -94,7 +94,7 @@ class _Collector:
         self.errors.append(FieldError(field, message))
 
 
-def _quantity(text: str, out: _Collector) -> int:
+def check_quantity(text: str, out: Collector) -> int:
     quantity = parse_quantity(text)
     if quantity is not None:
         return quantity
@@ -107,7 +107,7 @@ def _quantity(text: str, out: _Collector) -> int:
     return 0
 
 
-def _positive(field: str, text: str, label: str, out: _Collector) -> Decimal:
+def check_positive(field: str, text: str, label: str, out: Collector) -> Decimal:
     if not text.strip():
         out.fail(field, f"Bitte einen {label} angeben.")
         return Decimal(0)
@@ -119,7 +119,7 @@ def _positive(field: str, text: str, label: str, out: _Collector) -> Decimal:
     return amount or Decimal(0)
 
 
-def _costs(text: str, out: _Collector) -> Decimal:
+def check_costs(text: str, out: Collector) -> Decimal:
     if not text.strip():
         return Decimal(0)
     costs = parse_decimal(text)
@@ -130,7 +130,7 @@ def _costs(text: str, out: _Collector) -> Decimal:
     return costs or Decimal(0)
 
 
-def _date(text: str, today: date, out: _Collector) -> date:
+def check_date(text: str, today: date, out: Collector) -> date:
     parsed = _parse_date(text)
     if parsed is None:
         out.fail("date", "Bitte ein gültiges Datum angeben.")
@@ -144,7 +144,7 @@ def validate_security(
     name: str, type_text: str, isin: str, security_id: int | None
 ) -> Security | list[FieldError]:
     """Check the master data of a security; the ISIN is read in capitals."""
-    out = _Collector()
+    out = Collector()
     name = name.strip()
     if not name:
         out.fail("name", "Bitte einen Namen angeben.")
@@ -158,7 +158,7 @@ def validate_security(
     return out.errors or Security(security_id, isin, name, SecurityType(type_text))
 
 
-def _known_security_id(text: str, out: _Collector) -> int:
+def _known_security_id(text: str, out: Collector) -> int:
     if text.strip().isdigit():
         return int(text)
     out.fail("security_id", UNKNOWN_SECURITY)
@@ -166,16 +166,16 @@ def _known_security_id(text: str, out: _Collector) -> int:
 
 
 def _purchase(
-    form: PurchaseForm, purchase_id: int | None, security_id: int, today: date, out: _Collector
+    form: PurchaseForm, purchase_id: int | None, security_id: int, today: date, out: Collector
 ) -> Trade:
     return Trade(
         id=purchase_id,
         security_id=security_id,
         kind=TradeKind.BUY,
-        date=_date(form.date, today, out),
-        quantity=_quantity(form.quantity, out),
-        price=_positive("price", form.price, "Kaufkurs", out),
-        costs=_costs(form.costs, out),
+        date=check_date(form.date, today, out),
+        quantity=check_quantity(form.quantity, out),
+        price=check_positive("price", form.price, "Kaufkurs", out),
+        costs=check_costs(form.costs, out),
         venue=form.venue.strip() or None,
         note=form.note.strip() or None,
     )
@@ -185,7 +185,7 @@ def validate_purchase(
     form: PurchaseForm, today: date
 ) -> tuple[Trade | None, Security | None, list[FieldError]]:
     """Check a purchase; an empty security id asks for a new security from the form's fields."""
-    out = _Collector()
+    out = Collector()
     security: Security | None = None
     if form.security_id.strip():
         security_id = _known_security_id(form.security_id, out)
@@ -206,7 +206,7 @@ def validate_purchase_edit(
     form: PurchaseForm, purchase_id: int, today: date
 ) -> Trade | list[FieldError]:
     """Check a corrected purchase; it must name a known security, as no new one is made here."""
-    out = _Collector()
+    out = Collector()
     security_id = _known_security_id(form.security_id, out)
     purchase = _purchase(form, purchase_id, security_id, today, out)
     return out.errors or purchase
@@ -214,15 +214,15 @@ def validate_purchase_edit(
 
 def validate_sale(form: SaleForm, security_id: int, today: date) -> Trade | list[FieldError]:
     """Check a sale on its own; whether the stock covers it needs the other orders."""
-    out = _Collector()
+    out = Collector()
     sale = Trade(
         id=None,
         security_id=security_id,
         kind=TradeKind.SELL,
-        date=_date(form.date, today, out),
-        quantity=_quantity(form.quantity, out),
-        price=_positive("price", form.price, "Verkaufskurs", out),
-        costs=_costs(form.costs, out),
+        date=check_date(form.date, today, out),
+        quantity=check_quantity(form.quantity, out),
+        price=check_positive("price", form.price, "Verkaufskurs", out),
+        costs=check_costs(form.costs, out),
         venue=form.venue.strip() or None,
         note=form.note.strip() or None,
     )
@@ -233,12 +233,12 @@ def validate_dividend(
     form: DividendForm, security_id: int, dividend_id: int | None, today: date
 ) -> Dividend | list[FieldError]:
     """Check date and amount only; ex-date and pay date lie apart, so the stock is not asked."""
-    out = _Collector()
+    out = Collector()
     dividend = Dividend(
         id=dividend_id,
         security_id=security_id,
-        date=_date(form.date, today, out),
-        amount=_positive("amount", form.amount, "Betrag", out),
+        date=check_date(form.date, today, out),
+        amount=check_positive("amount", form.amount, "Betrag", out),
         note=form.note.strip() or None,
     )
     return out.errors or dividend
@@ -258,8 +258,8 @@ def uncovered_error(u: Uncovered, new_sale: Trade | None) -> FieldError:
 def validate_price(
     date_text: str, price_text: str, today: date
 ) -> tuple[date, Decimal] | list[FieldError]:
-    out = _Collector()
-    day = _date(date_text, today, out)
+    out = Collector()
+    day = check_date(date_text, today, out)
     price = parse_decimal(price_text)
     if not price_text.strip():
         out.fail("price", "Bitte einen Kurs angeben.")

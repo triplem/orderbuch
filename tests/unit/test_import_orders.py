@@ -1,0 +1,188 @@
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from sqlite3 import Connection
+
+from conftest import (
+    NOT_A_SETTLEMENT,
+    PURCHASE,
+    SALE,
+    SALE_30,
+    UNREADABLE,
+    FakeSettlementReader,
+    FormFactory,
+    upload,
+)
+
+from orderbuch.adapters.sqlite import SqliteUnitOfWork
+from orderbuch.application.orderbook import MAX_FILE_BYTES, Orderbook
+from orderbuch.domain.model import (
+    ImportPreview,
+    ImportResult,
+    ImportRow,
+    ImportStatus,
+    SecurityType,
+    Settlement,
+    Trade,
+    TradeKind,
+    Unread,
+)
+from orderbuch.domain.validation import FieldError
+
+
+def fields(s: Settlement) -> dict[str, str]:
+    """The hidden fields of a row of the preview."""
+    return {
+        "kind": s.kind.value,
+        "isin": s.isin,
+        "name": s.name,
+        "date": s.date.isoformat(),
+        "quantity": str(s.quantity),
+        "price": f"{s.price:f}",
+        "costs": f"{s.costs:f}",
+        "venue": s.venue,
+        "order_number": s.order_number,
+    }
+
+
+def _stored_trades(connection: Connection) -> list[Trade]:
+    with SqliteUnitOfWork(connection) as uow:
+        return [t for s in uow.securities.all() if s.id for t in uow.trades.for_security(s.id)]
+
+
+def test_without_reader_the_orderbook_cannot_import(orderbook: Orderbook) -> None:
+    assert not orderbook.can_import()
+
+
+def test_with_reader_the_orderbook_can_import(import_orderbook: Orderbook) -> None:
+    assert import_orderbook.can_import()
+
+
+def test_preview_classifies_the_files_and_stores_nothing(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    preview = import_orderbook.preview_import(
+        upload("kauf.pdf", "Ertragsgutschrift_2020.pdf", "verkauf_30.pdf", "scan.pdf")
+    )
+
+    assert preview == ImportPreview(
+        rows=[
+            ImportRow(PURCHASE, ImportStatus.TAKEN, new_security=True, detail=None),
+            ImportRow(
+                SALE_30,
+                ImportStatus.UNCOVERED,
+                new_security=True,
+                detail="20 St. vorhanden, 30 St. verkauft",
+            ),
+        ],
+        unread=[
+            Unread("Ertragsgutschrift_2020.pdf", NOT_A_SETTLEMENT),
+            Unread("scan.pdf", UNREADABLE),
+        ],
+    )
+    assert import_orderbook.securities() == []
+    assert _stored_trades(connection) == []
+
+
+def test_preview_does_not_read_a_file_over_the_limit(
+    import_orderbook: Orderbook, settlement_reader: FakeSettlementReader
+) -> None:
+    preview = import_orderbook.preview_import([("gross.pdf", b"x" * (MAX_FILE_BYTES + 1))])
+
+    assert preview == ImportPreview(rows=[], unread=[Unread("gross.pdf", "Datei zu groß")])
+    assert settlement_reader.reads == 0
+
+
+def test_preview_knows_stored_orders(
+    import_orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    form = purchase_form(date="2019-03-12", quantity="20", price="50,10", costs="5,90")
+    assert isinstance(import_orderbook.record_purchase(form), int)
+
+    preview = import_orderbook.preview_import(upload("kauf.pdf", "verkauf.pdf"))
+
+    assert [(r.status, r.new_security) for r in preview.rows] == [
+        (ImportStatus.STORED, False),
+        (ImportStatus.TAKEN, False),
+    ]
+
+
+def test_import_creates_the_security_as_etf_and_stores_by_day(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    result = import_orderbook.import_orders([fields(SALE), fields(PURCHASE)])
+
+    assert result == ImportResult(taken=2, rejected=0)
+    [security] = import_orderbook.securities()
+    assert (security.isin, security.name, security.type) == (
+        PURCHASE.isin,
+        "Welt-ETF",
+        SecurityType.ETF,
+    )
+    buy, sale = sorted(_stored_trades(connection), key=lambda t: t.id or 0)
+    assert (buy.kind, buy.date, buy.quantity, buy.price, buy.costs, buy.venue, buy.note) == (
+        TradeKind.BUY,
+        date(2019, 3, 12),
+        20,
+        Decimal("50.10"),
+        Decimal("5.90"),
+        "XETRA",
+        "Ordernummer 000123456789-001",
+    )
+    assert (sale.kind, sale.costs, sale.note) == (
+        TradeKind.SELL,
+        Decimal("6.40"),
+        "Ordernummer 000223456789-001",
+    )
+    assert security.id is not None
+    position = import_orderbook.position(security.id)
+    assert position is not None
+    assert position.quantity == 5
+    [realized] = position.sales
+    assert realized.sale == sale
+
+
+def test_import_adds_to_a_known_security_and_keeps_its_type(
+    import_orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = import_orderbook.record_purchase(purchase_form(type="STOCK", name="Mein Name"))
+    assert isinstance(security_id, int)
+
+    assert import_orderbook.import_orders([fields(PURCHASE)]) == ImportResult(1, 0)
+
+    [security] = import_orderbook.securities()
+    assert (security.id, security.name, security.type) == (
+        security_id,
+        "Mein Name",
+        SecurityType.STOCK,
+    )
+
+
+def test_import_classifies_again_against_the_stored_orders(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    assert import_orderbook.import_orders([fields(PURCHASE)]) == ImportResult(1, 0)
+
+    again = [fields(PURCHASE), fields(PURCHASE), fields(SALE_30), fields(SALE)]
+
+    assert import_orderbook.import_orders(again) == ImportResult(taken=1, rejected=3)
+    assert len(_stored_trades(connection)) == 2
+
+
+def test_import_with_a_wrong_field_stores_nothing(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    wrong = fields(replace(PURCHASE, order_number="000999999999-001")) | {"quantity": "0"}
+
+    result = import_orderbook.import_orders([fields(SALE), wrong])
+
+    assert isinstance(result, list)
+    assert [e.field for e in result] == ["quantity"]
+    assert all(isinstance(e, FieldError) for e in result)
+    assert "Zeile 2" in result[0].message
+    assert import_orderbook.securities() == []
+    assert _stored_trades(connection) == []
+
+
+def test_import_without_rows_stores_nothing(import_orderbook: Orderbook) -> None:
+    assert import_orderbook.import_orders([]) == ImportResult(0, 0)

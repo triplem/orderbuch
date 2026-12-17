@@ -137,6 +137,47 @@ class Settlement:
     order_number: str
 
 
+class ImportStatus(StrEnum):
+    """What the import does with a settlement; the values are the marks of the preview."""
+
+    TAKEN = "wird übernommen"
+    STORED = "schon vorhanden"
+    TWICE = "doppelt in der Auswahl"
+    UNCOVERED = "nicht gedeckt"
+
+
+@dataclass(frozen=True)
+class ImportRow:
+    """A settlement of the selection; detail says why an uncovered sale is not covered."""
+
+    settlement: Settlement
+    status: ImportStatus
+    new_security: bool
+    detail: str | None
+
+
+@dataclass(frozen=True)
+class Unread:
+    """A file of the selection that holds no settlement the orderbook can take."""
+
+    filename: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class ImportPreview:
+    rows: list[ImportRow]
+    unread: list[Unread]
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    """The rows sent to the import; rejected ones were no longer to take when it stored."""
+
+    taken: int
+    rejected: int
+
+
 @dataclass(frozen=True)
 class PurchaseForm:
     """The purchase form as typed, so a rejected form can be shown again unchanged."""
