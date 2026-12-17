@@ -4,6 +4,7 @@ from sqlite3 import Connection
 import pytest
 from conftest import (
     ORDER_1_FIELDS,
+    PURCHASE,
     PURCHASE_LINES,
     TODAY,
     _orderbook,
@@ -303,3 +304,35 @@ def test_a_pdf_goes_from_the_preview_to_the_stored_order(
     assert "Welt-ETF" in position
     leaks = [p for p in PERSONAL if p in preview + result + position]
     assert leaks == []
+
+
+def test_the_preview_marks_an_order_after_today_without_hidden_fields(
+    import_client: TestClient,
+) -> None:
+    fragment = _preview(import_client, "zukunft.pdf", "kauf.pdf")
+
+    assert _rows(fragment)[1:] == [
+        "Kauf Welt-ETF 09.12.2026 20 50,10 € 5,90 € XETRA"
+        " nicht übernehmbar: Das Datum darf nicht in der Zukunft liegen.",
+        PURCHASE_ROW,
+    ]
+    assert _summary(fragment) == "Vorschau: 1 Order wird übernommen, 1 abgewiesen"
+    hidden = _hidden(fragment)
+    assert hidden["date"] == ["2019-03-12"]
+    assert hidden["rejected"] == ["1"]
+
+
+def test_take_stores_the_others_and_counts_the_order_after_today_as_rejected(
+    import_client: TestClient, connection: Connection
+) -> None:
+    fields = _hidden(_preview(import_client, "zukunft.pdf", "kauf.pdf"))
+
+    response = import_client.post("/import", data=fields, headers=HX)
+
+    assert response.status_code == 200
+    assert _summary(response.text) == "1 Order übernommen, 1 abgewiesen."
+    with SqliteUnitOfWork(connection) as uow:
+        [security] = uow.securities.all()
+        assert security.id is not None
+        [trade] = uow.trades.for_security(security.id)
+    assert trade.date == PURCHASE.date

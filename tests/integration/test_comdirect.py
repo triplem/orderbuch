@@ -1,3 +1,6 @@
+import logging
+
+import pytest
 from conftest import PURCHASE, PURCHASE_LINES
 from pdf_writer import write_pdf
 
@@ -49,3 +52,16 @@ def test_personal_data_stays_out_of_the_settlement() -> None:
     settlement = _reader().read(write_pdf(lines))
     assert settlement == PURCHASE
     assert not [item for item in PERSONAL if item in repr(settlement)]
+
+
+def test_warnings_of_pypdf_stay_out_of_the_log(caplog: pytest.LogCaptureFixture) -> None:
+    # A wrong offset of the first object in the cross-reference table: pypdf warns and finds it.
+    data = write_pdf(PURCHASE_LINES).replace(b"0000000009 00000 n", b"0000000019 00000 n")
+
+    with caplog.at_level(logging.DEBUG):
+        settlement = _reader().read(data)
+
+    assert settlement == PURCHASE
+    assert [
+        r for r in caplog.records if r.name.startswith("pypdf") and r.levelno < logging.ERROR
+    ] == []

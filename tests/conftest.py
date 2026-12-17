@@ -1,6 +1,6 @@
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from sqlite3 import Connection
@@ -226,6 +226,8 @@ SALE = Settlement(
 )
 # The sale of AC-5 over more shares than the purchase of AC-2 holds.
 SALE_30 = replace(SALE, quantity=30, order_number="000323456789-001")
+# The purchase of AC-2 a day after TODAY, which the form would refuse (ext-0013, AC-1).
+FUTURE = replace(PURCHASE, date=TODAY + timedelta(days=1), order_number="000423456789-001")
 NOT_A_SETTLEMENT = "keine Wertpapierabrechnung"
 NOT_IN_EUR = "Kurs nicht in EUR"
 FRACTIONS = "Bruchstücke werden nicht unterstützt"
@@ -236,6 +238,7 @@ SETTLEMENT_FILES: dict[str, Settlement | str] = {
     "kauf.pdf": PURCHASE,
     "verkauf.pdf": SALE,
     "verkauf_30.pdf": SALE_30,
+    "zukunft.pdf": FUTURE,
     "Ertragsgutschrift_2020.pdf": NOT_A_SETTLEMENT,
     "Kauf_USA.pdf": NOT_IN_EUR,
     "sparplan.pdf": FRACTIONS,

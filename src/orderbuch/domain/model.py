@@ -144,6 +144,7 @@ class ImportStatus(StrEnum):
     STORED = "schon vorhanden"
     TWICE = "doppelt in der Auswahl"
     UNCOVERED = "nicht gedeckt"
+    INVALID = "nicht übernehmbar"
 
 
 @dataclass(frozen=True)

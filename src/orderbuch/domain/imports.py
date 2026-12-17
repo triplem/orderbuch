@@ -117,6 +117,24 @@ def classify(
     return rows
 
 
+def check_settlement(s: Settlement, today: date) -> list[FieldError]:
+    """Check a read settlement as its hidden fields will be checked, so the preview finds what
+    taking it would refuse (ext-0013)."""
+    fields = dict(
+        kind=s.kind.value,
+        isin=s.isin,
+        name=s.name,
+        date=s.date.isoformat(),
+        quantity=str(s.quantity),
+        price=f"{s.price:f}",
+        costs=f"{s.costs:f}",
+        venue=s.venue,
+        order_number=s.order_number,
+    )
+    result = settlement_from_fields(fields, today)
+    return result if isinstance(result, list) else []
+
+
 def settlement_from_fields(fields: Mapping[str, str], today: date) -> Settlement | list[FieldError]:
     """Read a row of the hidden fields of the preview; they are input and checked like a form."""
     out = Collector()
