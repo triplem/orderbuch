@@ -4,7 +4,7 @@ type: intent
 id: 'ext-0013'
 title: 'Vorschau des Imports prüft wie das Formular, pypdf bleibt leise'
 description: 'Die Vorschau des PDF-Imports weist Zeilen, die die Prüfungen der Formulare nicht bestehen, mit „nicht übernehmbar“ und dem Grund ab, statt dass „Übernehmen“ mit 422 scheitert; Warnungen von pypdf erreichen das Log nicht mehr.'
-profile: small
+profile: full
 created: '2026-12-17T19:53:05+01:00'
 blast_radius: {files: 6, directories: 5, interfaces: [], schemas: [], complexity: low}
 generated:
@@ -14,13 +14,6 @@ sources:
 - id: review-ext-0012-inc-2
   resource: Review von ext-0012 INC-2 mit den echten Abrechnungen, 2026-12-16
   title: Zwei Schwächen nach dem Merge als Fix-Item
-paths:
-- src/orderbuch/adapters/pdf/comdirect.py
-- src/orderbuch/application/orderbook.py
-- src/orderbuch/domain/imports.py
-- src/orderbuch/domain/model.py
-- vulture_allowlist.py
-- tests/**
 ---
 
 ## Goal
@@ -83,33 +76,5 @@ Stufe ERROR das Log; das Ergebnis des Lesens ist dasselbe wie vorher.
   Felder bleiben, das Template zeigt Marke und Grund schon heute.
 - **Komplexität:** low. Das Item ändert nicht, welche Angaben einer
   Abrechnung gelesen werden; es hält nur Text von pypdf aus dem Log.
-
-## Approach
-
-Fehlerklasse: Die Vorschau ordnet gelesene Abrechnungen ein, ohne sie zu
-prüfen, wie `settlement_from_fields` sie bei „Übernehmen“ prüft. Die
-einzige Stelle ist `Orderbook.preview_import` (`git grep -n
-"_classify(uow, settlements)" src`); `import_orders` prüft schon.
-
-`domain/imports.py` bekommt `check_settlement(s, today) ->
-list[FieldError]` mit denselben Prüfhelfern, die `settlement_from_fields`
-nutzt (Datum, Stückzahl, Kurs, Kosten, ISIN). `preview_import` prüft
-jede gelesene Abrechnung damit; Zeilen mit Fehlern bekommen den neuen
-`ImportStatus.INVALID = "nicht übernehmbar"` mit den Texten der Fehler
-als `detail` und gehen nicht in `classify`. Das Template zeigt
-`status: detail` bereits und trägt versteckte Felder nur für `TAKEN`.
-
-`adapters/pdf/comdirect.py` setzt beim Laden den Logger `pypdf` auf die
-Stufe ERROR; der Leser ist die einzige Stelle, die pypdf nutzt (`git grep
--n "from pypdf" src`).
-
-## Steps
-
-1. Test-Commit (nur `tests/**`): Unit-Tests für AC-1 bis AC-3 mit dem
-   Fake-Leser und fester Uhr, ein Web-Test, dass „Übernehmen“ danach die
-   übrigen Zeilen speichert, und ein Integrationstest für AC-4 mit
-   `caplog` und einer PDF aus `write_pdf`, bei der pypdf warnt. Der Build
-   scheitert, weil die Marke und die Stufe des Loggers fehlen.
-2. Code-Commit mit `Fixes: ext-0012 INC-2`: `check_settlement`,
-   `ImportStatus.INVALID`, die Prüfung in `preview_import`, die Stufe des
-   Loggers in `comdirect.py`.
+- **Profil:** voll, weil die Änderung fünf Verzeichnisse berührt; das
+  kleine Profil erlaubt drei (synapse check, 2026-12-17).
