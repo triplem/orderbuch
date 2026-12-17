@@ -48,7 +48,7 @@ def test_a_settlement_after_today_is_not_takeable(connection: Connection) -> Non
     assert _rows(connection, FUTURE) == [
         ImportRow(FUTURE, ImportStatus.INVALID, new_security=False, detail=FUTURE_DATE)
     ]
-    assert ImportStatus.INVALID == "nicht übernehmbar"
+    assert ImportStatus.INVALID.value == "nicht übernehmbar"
 
 
 @pytest.mark.parametrize(

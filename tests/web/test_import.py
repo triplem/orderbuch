@@ -312,7 +312,7 @@ def test_the_preview_marks_an_order_after_today_without_hidden_fields(
     fragment = _preview(import_client, "zukunft.pdf", "kauf.pdf")
 
     assert _rows(fragment)[1:] == [
-        "Kauf Welt-ETF neues Wertpapier 09.12.2026 20 50,10 € 5,90 € XETRA"
+        "Kauf Welt-ETF 09.12.2026 20 50,10 € 5,90 € XETRA"
         " nicht übernehmbar: Das Datum darf nicht in der Zukunft liegen.",
         PURCHASE_ROW,
     ]
