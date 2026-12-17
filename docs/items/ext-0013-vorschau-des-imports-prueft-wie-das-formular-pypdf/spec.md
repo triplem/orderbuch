@@ -72,8 +72,10 @@ class ImportStatus(StrEnum):
     ...
     INVALID = "nicht übernehmbar"
 
+
 # domain/imports.py
 def check_settlement(s: Settlement, today: date) -> list[FieldError]: ...
+
 
 # application/orderbook.py, preview_import
 checked = [(s, check_settlement(s, today)) for s in settlements]
