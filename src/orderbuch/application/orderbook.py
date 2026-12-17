@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.history import HistoryPoint, SecurityData, depot_history
-from orderbuch.domain.imports import classify, settlement_from_fields
+from orderbuch.domain.imports import check_settlement, classify, settlement_from_fields
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
@@ -389,8 +389,23 @@ class Orderbook:
                 unread.append(Unread(filename, result))
             else:
                 settlements.append(result)
+        today = self._clock.today()
+        checked = [(s, check_settlement(s, today)) for s in settlements]
+        valid = [s for s, errors in checked if not errors]
         with self._uow_factory() as uow:
-            rows = _classify(uow, settlements)
+            taken = iter(_classify(uow, valid))
+        # The invalid rows keep their place among the classified ones, in the order of the files.
+        rows = [
+            ImportRow(
+                s,
+                ImportStatus.INVALID,
+                new_security=False,
+                detail=" ".join(e.message for e in errors),
+            )
+            if errors
+            else next(taken)
+            for s, errors in checked
+        ]
         return ImportPreview(rows, unread)
 
     def import_orders(self, rows: Sequence[Mapping[str, str]]) -> ImportResult | list[FieldError]:

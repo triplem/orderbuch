@@ -1,5 +1,6 @@
 """Settlements of the comdirect read with pypdf; only the fields of the order leave this module."""
 
+import logging
 import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -13,6 +14,10 @@ UNREADABLE = "keine lesbare PDF"
 NOT_A_SETTLEMENT = "keine Wertpapierabrechnung"
 NOT_IN_EUR = "Kurs nicht in EUR"
 FRACTIONS = "Bruchstücke werden nicht unterstützt"
+
+# pypdf warns about every flaw it repairs, on real settlements with the whole font directory;
+# the result is the same, so only its errors reach the log (ext-0013, AC-4).
+logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 _KINDS = {"Wertpapierkauf": TradeKind.BUY, "Wertpapierverkauf": TradeKind.SELL}
 _ORDER_NUMBER = re.compile(r"Ordernummer\s*:\s*(\S+)")
