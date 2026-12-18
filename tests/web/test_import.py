@@ -1,15 +1,18 @@
 import re
+from decimal import Decimal
 from sqlite3 import Connection
 
 import pytest
 from conftest import (
     CSV_PDF_PURCHASE_LINE,
     CSV_PURCHASE_LINE,
+    KUPON_LINE,
     ORDER_1_FIELDS,
     PURCHASE,
     PURCHASE_LINES,
     TODAY,
     _orderbook,
+    credits_csv,
     settlements_csv,
 )
 from fastapi.testclient import TestClient
@@ -104,7 +107,7 @@ def test_the_preview_shows_the_order_and_stores_nothing(
     fragment = _preview(import_client, "kauf.pdf")
 
     assert PURCHASE_ROW in _rows(fragment)
-    assert _summary(fragment) == "Vorschau: 1 Order wird übernommen, 0 abgewiesen"
+    assert _summary(fragment) == "Vorschau: 1 wird übernommen, 0 abgewiesen"
     assert "<nav" not in fragment
     assert 'id="import-result"' in fragment
     assert import_orderbook.securities() == []
@@ -128,7 +131,7 @@ def test_the_preview_names_the_files_it_cannot_read(import_client: TestClient) -
     ]
     assert PURCHASE_ROW in _rows(fragment)
     assert _summary(fragment) == (
-        "Vorschau: 1 Order wird übernommen, 0 abgewiesen, 4 Dateien nicht gelesen"
+        "Vorschau: 1 wird übernommen, 0 abgewiesen, 4 Dateien nicht gelesen"
     )
 
 
@@ -142,7 +145,7 @@ def test_the_preview_marks_rejected_orders(import_client: TestClient) -> None:
         "Verkauf Welt-ETF neues Wertpapier 28.10.2020 30 55,20 € 6,40 € GETTEX"
         " nicht gedeckt: 20 St. vorhanden, 30 St. verkauft",
     ]
-    assert _summary(fragment) == "Vorschau: 1 Order wird übernommen, 2 abgewiesen"
+    assert _summary(fragment) == "Vorschau: 1 wird übernommen, 2 abgewiesen"
 
 
 def test_hidden_fields_carry_only_the_orders_to_take(import_client: TestClient) -> None:
@@ -159,6 +162,7 @@ def test_hidden_fields_carry_only_the_orders_to_take(import_client: TestClient) 
         "venue": ["XETRA"],
         "order_number": ["000123456789-001"],
         "wkn": ["A0RPWH"],
+        "amount": [""],
         "rejected": ["2"],
     }
     assert 'hx-post="/import"' in fragment
@@ -168,7 +172,7 @@ def test_hidden_fields_carry_only_the_orders_to_take(import_client: TestClient) 
 def test_without_an_order_to_take_the_button_is_disabled(import_client: TestClient) -> None:
     fragment = _preview(import_client, "scan.pdf")
 
-    assert _summary(fragment) == "Vorschau: keine Order wird übernommen, 1 Datei nicht gelesen"
+    assert _summary(fragment) == "Vorschau: nichts wird übernommen, 1 Datei nicht gelesen"
     assert re.search(r"<button[^>]*disabled[^>]*>Übernehmen</button>", fragment)
 
 
@@ -180,7 +184,7 @@ def test_take_stores_the_orders_and_reports_the_count(
     response = import_client.post("/import", data=fields, headers=HX)
 
     assert response.status_code == 200
-    assert _summary(response.text) == "2 Orders übernommen, 1 abgewiesen."
+    assert _summary(response.text) == "2 übernommen, 1 abgewiesen."
     assert re.search(r'<a[^>]*href="/"[^>]*>Zur Depotübersicht</a>', response.text)
     assert re.search(r'<a[^>]*href="/import"[^>]*>Weitere Dateien einlesen</a>', response.text)
     assert "<nav" not in response.text
@@ -197,12 +201,12 @@ def test_take_stores_the_orders_and_reports_the_count(
 def test_an_order_stored_in_between_counts_as_rejected(import_client: TestClient) -> None:
     fields = _hidden(_preview(import_client, "kauf.pdf"))
     assert _summary(import_client.post("/import", data=fields).text) == (
-        "1 Order übernommen, 0 abgewiesen."
+        "1 übernommen, 0 abgewiesen."
     )
 
     again = import_client.post("/import", data=fields, headers=HX)
 
-    assert _summary(again.text) == "0 Orders übernommen, 1 abgewiesen."
+    assert _summary(again.text) == "0 übernommen, 1 abgewiesen."
 
 
 def test_take_with_a_wrong_field_stores_nothing(
@@ -260,7 +264,7 @@ def test_a_preview_without_files_takes_nothing(import_client: TestClient) -> Non
     response = import_client.post("/import/preview", content=body, headers=headers)
 
     assert response.status_code == 200
-    assert _summary(response.text) == "Vorschau: keine Order wird übernommen"
+    assert _summary(response.text) == "Vorschau: nichts wird übernommen"
 
 
 def test_without_htmx_each_route_gives_the_whole_page(import_client: TestClient) -> None:
@@ -274,7 +278,7 @@ def test_without_htmx_each_route_gives_the_whole_page(import_client: TestClient)
 
     assert response.status_code == 200
     assert "<nav" in response.text
-    assert _summary(response.text) == "1 Order übernommen, 0 abgewiesen."
+    assert _summary(response.text) == "1 übernommen, 0 abgewiesen."
 
 
 def test_without_a_reader_the_routes_answer_409(client: TestClient) -> None:
@@ -302,7 +306,7 @@ def test_a_pdf_goes_from_the_preview_to_the_stored_order(
 
     result = pdf_client.post("/import", data=_hidden(preview), headers=HX).text
 
-    assert _summary(result) == "1 Order übernommen, 0 abgewiesen."
+    assert _summary(result) == "1 übernommen, 0 abgewiesen."
     with SqliteUnitOfWork(connection) as uow:
         [security] = uow.securities.all()
         assert security.id is not None
@@ -325,7 +329,7 @@ def test_the_preview_marks_an_order_after_today_without_hidden_fields(
         " nicht übernehmbar: Das Datum darf nicht in der Zukunft liegen.",
         PURCHASE_ROW,
     ]
-    assert _summary(fragment) == "Vorschau: 1 Order wird übernommen, 1 abgewiesen"
+    assert _summary(fragment) == "Vorschau: 1 wird übernommen, 1 abgewiesen"
     hidden = _hidden(fragment)
     assert hidden["date"] == ["2019-03-12"]
     assert hidden["rejected"] == ["1"]
@@ -339,7 +343,7 @@ def test_take_stores_the_others_and_counts_the_order_after_today_as_rejected(
     response = import_client.post("/import", data=fields, headers=HX)
 
     assert response.status_code == 200
-    assert _summary(response.text) == "1 Order übernommen, 1 abgewiesen."
+    assert _summary(response.text) == "1 übernommen, 1 abgewiesen."
     with SqliteUnitOfWork(connection) as uow:
         [security] = uow.securities.all()
         assert security.id is not None
@@ -365,7 +369,7 @@ def test_a_csv_goes_from_the_preview_to_the_stored_order(
 
     result = pdf_client.post("/import", data=_hidden(preview), headers=HX).text
 
-    assert _summary(result) == "1 Order übernommen, 0 abgewiesen."
+    assert _summary(result) == "1 übernommen, 0 abgewiesen."
     with SqliteUnitOfWork(connection) as uow:
         [security] = uow.securities.all()
         assert security.id is not None
@@ -399,3 +403,110 @@ def test_a_csv_of_another_kind_is_not_read(pdf_client: TestClient) -> None:
     preview = pdf_client.post("/import/preview", files=files, headers=HX).text
 
     assert _unread(preview) == ["Kontoauszug.csv: keine bekannte CSV der comdirect"]
+
+
+DIVIDEND_ROW = "Dividende Welt-ETF 04.12.2026 1,75 € wird übernommen"
+
+
+def test_the_preview_shows_orders_and_dividends_as_the_wireframe(
+    import_client: TestClient,
+) -> None:
+    fragment = _preview(import_client, "kauf.pdf", "umsaetze.csv", "umsaetze.csv")
+
+    assert _rows(fragment) == [
+        "Art Wertpapier Datum Stück Kurs Kosten / Betrag Börse Ergebnis",
+        PURCHASE_ROW,
+        DIVIDEND_ROW,
+        "Dividende Welt-ETF 04.12.2026 1,75 € doppelt in der Auswahl",
+    ]
+    assert re.search(
+        r"<td>Dividende</td><td>Welt-ETF</td><td>04.12.2026</td><td></td><td></td>"
+        r'<td>1,75 €</td><td></td><td class="pos">wird übernommen</td>',
+        fragment,
+    )
+    assert _summary(fragment) == "Vorschau: 2 werden übernommen, 1 abgewiesen"
+
+
+def test_the_preview_names_the_wkn_of_a_dividend_without_security(
+    import_client: TestClient,
+) -> None:
+    fragment = _preview(import_client, "umsaetze.csv")
+
+    assert _rows(fragment)[1:] == [
+        "Dividende WKN A0RPWH 04.12.2026 1,75 € Wertpapier mit WKN A0RPWH unbekannt"
+    ]
+    assert _summary(fragment) == "Vorschau: nichts wird übernommen, 1 abgewiesen"
+    assert "kind" not in _hidden(fragment)
+
+
+def test_hidden_fields_of_a_dividend_carry_wkn_and_amount(import_client: TestClient) -> None:
+    fields = _hidden(_preview(import_client, "kauf.pdf", "umsaetze.csv"))
+
+    assert fields == {
+        "kind": ["BUY", "DIVIDEND"],
+        "isin": ["IE00B4L5Y983", "IE00B4L5Y983"],
+        "name": ["Welt-ETF", ""],
+        "date": ["2019-03-12", "2026-12-04"],
+        "quantity": ["20", ""],
+        "price": ["50.10", ""],
+        "costs": ["5.90", ""],
+        "venue": ["XETRA", ""],
+        "order_number": ["000123456789-001", "7Q2X41AB9K0LMN3P/4"],
+        "wkn": ["A0RPWH", "A0RPWH"],
+        "amount": ["", "1.75"],
+        "rejected": ["0"],
+    }
+
+
+def test_take_stores_orders_and_dividends_and_reports_both(
+    import_client: TestClient, connection: Connection
+) -> None:
+    fields = _hidden(_preview(import_client, "umsaetze.csv", "kauf.pdf", "verkauf_30.pdf"))
+
+    response = import_client.post("/import", data=fields, headers=HX)
+
+    assert _summary(response.text) == "2 übernommen, 1 abgewiesen."
+    with SqliteUnitOfWork(connection) as uow:
+        [security] = uow.securities.all()
+        assert security.id is not None
+        [dividend] = uow.dividends.for_security(security.id)
+    assert dividend.note == "Kupon Ref. 7Q2X41AB9K0LMN3P/4"
+
+
+# The coupon of the spec, credited before TODAY, beside a transfer with invented personal data.
+CREDITED_LINE = KUPON_LINE.replace("VOM 11.12.26", "VOM 01.12.26")
+TRANSFER_LINE = (
+    f'"02.12.2026";"02.12.2026";"Übertrag / Überweisung";" Auftraggeber: {PERSONAL[0]} '
+    f'Buchungstext: Sparrate Ref. 5K3M88ZZ1A0B2C3D/1 IBAN {PERSONAL[3]}";"250,00";'
+)
+
+
+def test_an_export_umsaetze_goes_from_the_preview_to_the_stored_dividend(
+    pdf_client: TestClient, connection: Connection
+) -> None:
+    umsaetze = credits_csv(TRANSFER_LINE, CREDITED_LINE).encode("latin-1")
+    files = [
+        ("files", ("Umsaetze.csv", umsaetze, CSV)),
+        ("files", ("Abrechnung.pdf", write_pdf(PURCHASE_LINES), PDF)),
+    ]
+    preview = pdf_client.post("/import/preview", files=files, headers=HX).text
+    assert _rows(preview)[1:] == [
+        "Dividende Welt-ETF 01.12.2026 1,75 € wird übernommen",
+        PURCHASE_ROW,
+    ]
+
+    result = pdf_client.post("/import", data=_hidden(preview), headers=HX).text
+
+    assert _summary(result) == "2 übernommen, 0 abgewiesen."
+    with SqliteUnitOfWork(connection) as uow:
+        [security] = uow.securities.all()
+        assert security.id is not None
+        [dividend] = uow.dividends.for_security(security.id)
+    assert (dividend.amount, dividend.note) == (
+        Decimal("1.75"),
+        "Kupon Ref. 7Q2X41AB9K0LMN3P/4",
+    )
+    position = pdf_client.get(f"/positions/{security.id}").text
+    shown = preview + result + position
+    leaks = [p for p in (PERSONAL[0], PERSONAL[3], "Sparrate", "65,97", "250,00") if p in shown]
+    assert leaks == []

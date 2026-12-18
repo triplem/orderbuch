@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlite3 import Connection
 
 from conftest import (
+    KUPON,
     NOT_A_SETTLEMENT,
     NOT_IN_EUR,
     PURCHASE,
@@ -22,6 +23,8 @@ from conftest import (
 from orderbuch.adapters.sqlite import SqliteUnitOfWork
 from orderbuch.application.orderbook import MAX_FILE_BYTES, Orderbook
 from orderbuch.domain.model import (
+    Dividend,
+    DividendCredit,
     ImportPreview,
     ImportResult,
     ImportRow,
@@ -48,6 +51,20 @@ def fields(s: Settlement) -> dict[str, str]:
         "venue": s.venue,
         "order_number": s.order_number,
         "wkn": s.wkn,
+        "amount": "",
+    }
+
+
+def credit_fields(d: DividendCredit, isin: str = PURCHASE.isin) -> dict[str, str]:
+    """The hidden fields of a row of a dividend in the preview; those of an order stay empty."""
+    empty = dict.fromkeys(("name", "quantity", "price", "costs", "venue"), "")
+    return empty | {
+        "kind": "DIVIDEND",
+        "isin": isin,
+        "date": d.date.isoformat(),
+        "order_number": d.reference,
+        "wkn": d.wkn,
+        "amount": f"{d.amount:f}",
     }
 
 
@@ -73,12 +90,21 @@ def test_preview_classifies_the_files_and_stores_nothing(
 
     assert preview == ImportPreview(
         rows=[
-            ImportRow(PURCHASE, ImportStatus.TAKEN, new_security=True, detail=None),
+            ImportRow(
+                PURCHASE,
+                ImportStatus.TAKEN,
+                new_security=True,
+                detail=None,
+                security_name="Welt-ETF",
+                isin=PURCHASE.isin,
+            ),
             ImportRow(
                 SALE_30,
                 ImportStatus.UNCOVERED,
                 new_security=True,
                 detail="20 St. vorhanden, 30 St. verkauft",
+                security_name="Welt-ETF",
+                isin=SALE_30.isin,
             ),
         ],
         unread=[
@@ -116,7 +142,7 @@ def test_with_two_readers_the_preview_takes_the_first_that_reads_a_file(
 
     preview = orderbook.preview_import(upload("abrechnungen.csv", "kauf.pdf", "fremd.csv"))
 
-    assert [r.settlement for r in preview.rows] == [CSV_PURCHASE, SALE, PURCHASE]
+    assert [r.item for r in preview.rows] == [CSV_PURCHASE, SALE, PURCHASE]
     assert preview.unread == [
         Unread("abrechnungen.csv", f"Zeile 3: {NOT_IN_EUR}"),
         Unread("fremd.csv", "keine bekannte CSV der comdirect"),
@@ -133,7 +159,7 @@ def test_a_reader_after_the_one_that_reads_a_file_does_not_see_it(
 
     preview = orderbook.preview_import(upload("kauf.pdf"))
 
-    assert [r.settlement for r in preview.rows] == [PURCHASE]
+    assert [r.item for r in preview.rows] == [PURCHASE]
     assert second.reads == 0
 
 
@@ -153,7 +179,7 @@ def test_an_order_from_a_pdf_and_the_same_from_a_csv_are_twice_in_the_selection(
 
     preview = orderbook.preview_import(upload("kauf.pdf", "abrechnungen.csv"))
 
-    assert [(r.settlement, r.status) for r in preview.rows] == [
+    assert [(r.item, r.status) for r in preview.rows] == [
         (PURCHASE, ImportStatus.TAKEN),
         (CSV_PURCHASE, ImportStatus.TWICE),
         (SALE, ImportStatus.TAKEN),
@@ -311,3 +337,101 @@ def test_import_adds_no_wkn_that_belongs_to_another_security(
         PURCHASE.isin: None,
         "US0378331005": None,
     }
+
+
+def _stored_dividends(connection: Connection) -> list[Dividend]:
+    with SqliteUnitOfWork(connection) as uow:
+        return [d for s in uow.securities.all() if s.id for d in uow.dividends.for_security(s.id)]
+
+
+def test_preview_finds_the_security_of_a_dividend_by_the_wkn(
+    import_orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = import_orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+    assert (
+        import_orderbook.correct_security(security_id, "Mein ETF", "ETF", PURCHASE.isin, "A0RPWH")
+        == []
+    )
+
+    [row] = import_orderbook.preview_import(upload("umsaetze.csv")).rows
+
+    assert (row.item, row.status, row.security_name, row.isin) == (
+        KUPON,
+        ImportStatus.TAKEN,
+        "Mein ETF",
+        PURCHASE.isin,
+    )
+
+
+def test_preview_knows_stored_dividends(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    assert import_orderbook.import_orders([fields(PURCHASE), credit_fields(KUPON)]) == (
+        ImportResult(2, 0)
+    )
+
+    rows = import_orderbook.preview_import(upload("umsaetze.csv", "kauf.pdf")).rows
+
+    assert [r.status for r in rows] == [ImportStatus.STORED, ImportStatus.STORED]
+    assert len(_stored_dividends(connection)) == 1
+
+
+def test_import_stores_the_dividend_with_the_reference_of_the_bank(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    result = import_orderbook.import_orders([credit_fields(KUPON), fields(PURCHASE)])
+
+    assert result == ImportResult(taken=2, rejected=0)
+    [security] = import_orderbook.securities()
+    [dividend] = _stored_dividends(connection)
+    assert dividend == Dividend(
+        dividend.id, security.id or 0, KUPON.date, Decimal("1.75"), "Kupon Ref. 7Q2X41AB9K0LMN3P/4"
+    )
+    assert security.id is not None
+    position = import_orderbook.position(security.id)
+    assert position is not None
+    assert position.dividends == Decimal("1.75")
+
+
+def test_import_stores_a_dividend_without_reference_without_note(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    unreferenced = credit_fields(KUPON) | {"order_number": ""}
+
+    assert import_orderbook.import_orders([fields(PURCHASE), unreferenced]) == ImportResult(2, 0)
+
+    [dividend] = _stored_dividends(connection)
+    assert dividend.note is None
+
+
+def test_import_classifies_dividends_again(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    assert import_orderbook.import_orders([fields(PURCHASE), credit_fields(KUPON)]) == (
+        ImportResult(2, 0)
+    )
+    unknown = replace(KUPON, wkn="A0HGV0", date=date(2026, 11, 4))
+    again = [
+        credit_fields(KUPON),
+        credit_fields(unknown),
+        credit_fields(replace(KUPON, date=date(2026, 11, 4))),
+    ]
+
+    assert import_orderbook.import_orders(again) == ImportResult(taken=1, rejected=2)
+    assert sorted(d.date for d in _stored_dividends(connection)) == [date(2026, 11, 4), KUPON.date]
+
+
+def test_import_with_a_wrong_dividend_stores_nothing(
+    import_orderbook: Orderbook, connection: Connection
+) -> None:
+    wrong = credit_fields(KUPON) | {"amount": "0"}
+
+    result = import_orderbook.import_orders([fields(PURCHASE), wrong])
+
+    assert isinstance(result, list)
+    assert [(e.field, e.message) for e in result] == [
+        ("amount", "Zeile 2: Der Betrag muss größer als 0 sein.")
+    ]
+    assert import_orderbook.securities() == []
+    assert _stored_dividends(connection) == []

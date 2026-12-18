@@ -209,4 +209,4 @@ def test_main_reads_pdfs_and_csvs_of_the_comdirect(
     main(["--data", str(tmp_path / "t.db")])
 
     [preview] = previews
-    assert "Vorschau: 2 Orders werden übernommen, 0 abgewiesen" in preview
+    assert "Vorschau: 2 werden übernommen, 0 abgewiesen" in preview
