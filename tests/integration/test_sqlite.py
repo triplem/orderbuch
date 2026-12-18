@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -56,8 +57,14 @@ def test_security_and_purchase_survive_reopening(tmp_path: Path) -> None:
     assert str(read.costs) == "0.995"
 
 
-def test_schema_has_user_version_4(connection: sqlite3.Connection) -> None:
-    assert connection.execute("PRAGMA user_version").fetchone() == (4,)
+def test_schema_has_user_version_5(connection: sqlite3.Connection) -> None:
+    assert connection.execute("PRAGMA user_version").fetchone() == (5,)
+
+
+def test_new_data_file_has_the_column_wkn(connection: sqlite3.Connection) -> None:
+    columns = [row[1] for row in connection.execute("PRAGMA table_info(security)")]
+
+    assert "wkn" in columns
 
 
 def _file_of_version(path: Path, version: int) -> None:
@@ -68,7 +75,7 @@ def _file_of_version(path: Path, version: int) -> None:
     conn.close()
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 5])
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 6])
 def test_file_of_another_version_is_rejected_and_left_unchanged(
     tmp_path: Path, version: int
 ) -> None:
@@ -152,6 +159,64 @@ def test_duplicate_isin_is_rejected(connection: sqlite3.Connection) -> None:
 
     with pytest.raises(sqlite3.IntegrityError), SqliteUnitOfWork(connection) as uow:
         uow.securities.add(WELT_ETF)
+
+
+def test_security_is_found_by_its_wkn(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(replace(WELT_ETF, wkn="A0RPWH"))
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        found = uow.securities.by_wkn("A0RPWH")
+        missing = uow.securities.by_wkn("A1JA1R")
+        read = uow.securities.get(security.id or 0)
+    conn.close()
+
+    assert found == security
+    assert found is not None
+    assert found.wkn == "A0RPWH"
+    assert missing is None
+    assert read == security
+
+
+def test_updated_wkn_survives_reopening(tmp_path: Path) -> None:
+    path = tmp_path / "orderbuch.db"
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        security = uow.securities.add(WELT_ETF)
+    with SqliteUnitOfWork(conn) as uow:
+        uow.securities.update(replace(security, wkn="A0RPWH"))
+    conn.close()
+
+    conn = open_database(path)
+    with SqliteUnitOfWork(conn) as uow:
+        [read] = uow.securities.all()
+    conn.close()
+
+    assert read == replace(security, wkn="A0RPWH")
+
+
+def test_two_securities_without_wkn_are_allowed(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        uow.securities.add(WELT_ETF)
+        uow.securities.add(Security(None, "DE0005140008", "Bank", SecurityType.STOCK))
+
+    with SqliteUnitOfWork(connection) as uow:
+        securities = uow.securities.all()
+
+    assert [s.wkn for s in securities] == [None, None]
+
+
+def test_two_securities_with_the_same_wkn_are_rejected(connection: sqlite3.Connection) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        uow.securities.add(replace(WELT_ETF, wkn="A0RPWH"))
+
+    bank = Security(None, "DE0005140008", "Bank", SecurityType.STOCK, wkn="A0RPWH")
+    with pytest.raises(sqlite3.IntegrityError), SqliteUnitOfWork(connection) as uow:
+        uow.securities.add(bank)
 
 
 def _add_and_fail(connection: sqlite3.Connection) -> None:

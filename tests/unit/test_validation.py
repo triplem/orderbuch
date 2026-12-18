@@ -8,7 +8,10 @@ from orderbuch.domain.fifo import Uncovered
 from orderbuch.domain.model import Dividend, DividendForm, Security, SecurityType, Trade, TradeKind
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
+    DUPLICATE_WKN,
+    Collector,
     FieldError,
+    check_wkn,
     is_valid_isin,
     parse_decimal,
     parse_quantity,
@@ -310,6 +313,44 @@ def test_every_invalid_security_field_is_reported_at_once() -> None:
         FieldError("type", "Bitte ETF oder Aktie wählen."),
         FieldError("isin", "Ungültige ISIN: zwei Buchstaben, neun Zeichen, eine Prüfziffer."),
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("", None), ("  ", None), ("A0RPWH", "A0RPWH"), (" a0rpwh ", "A0RPWH"), ("716460", "716460")],
+)
+def test_check_wkn_takes_empty_and_six_letters_or_digits(text: str, expected: str | None) -> None:
+    out = Collector()
+
+    assert check_wkn(text, out) == expected
+    assert out.errors == []
+
+
+@pytest.mark.parametrize("text", ["A0RPW", "A0RPWHX", "A0-RPW", "A0RPWÄ", "A0 RPW"])
+def test_check_wkn_rejects_anything_else(text: str) -> None:
+    out = Collector()
+
+    assert check_wkn(text, out) is None
+    assert out.errors == [FieldError("wkn", "Ungültige WKN: sechs Buchstaben oder Ziffern.")]
+
+
+def test_valid_security_reads_the_wkn_in_capitals() -> None:
+    assert validate_security("Welt-ETF", "ETF", "IE00B4L5Y983", 3, "a0rpwh") == Security(
+        3, "IE00B4L5Y983", "Welt-ETF", SecurityType.ETF, "A0RPWH"
+    )
+
+
+def test_invalid_wkn_is_reported_with_the_other_security_fields() -> None:
+    assert validate_security("", "ETF", "IE00B4L5Y983", 3, "A0RPW") == [
+        FieldError("name", "Bitte einen Namen angeben."),
+        FieldError("wkn", "Ungültige WKN: sechs Buchstaben oder Ziffern."),
+    ]
+
+
+def test_duplicate_wkn_message_names_the_other_security() -> None:
+    assert DUPLICATE_WKN.format(name="Beispiel-Aktie") == (
+        "Diese WKN gehört schon zu „Beispiel-Aktie“."
+    )
 
 
 def test_duplicate_isin_message_names_the_other_security() -> None:

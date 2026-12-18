@@ -42,6 +42,7 @@ def fields(s: Settlement) -> dict[str, str]:
         "costs": f"{s.costs:f}",
         "venue": s.venue,
         "order_number": s.order_number,
+        "wkn": s.wkn,
     }
 
 
@@ -186,3 +187,61 @@ def test_import_with_a_wrong_field_stores_nothing(
 
 def test_import_without_rows_stores_nothing(import_orderbook: Orderbook) -> None:
     assert import_orderbook.import_orders([]) == ImportResult(0, 0)
+
+
+def _wkns(orderbook: Orderbook) -> dict[str, str | None]:
+    return {s.isin: s.wkn for s in orderbook.securities()}
+
+
+def test_import_creates_the_security_with_its_wkn(import_orderbook: Orderbook) -> None:
+    assert import_orderbook.import_orders([fields(PURCHASE)]) == ImportResult(1, 0)
+
+    assert _wkns(import_orderbook) == {PURCHASE.isin: "A0RPWH"}
+
+
+def test_import_adds_the_wkn_to_a_known_security_without_one(
+    import_orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    assert isinstance(import_orderbook.record_purchase(purchase_form()), int)
+
+    assert import_orderbook.import_orders([fields(PURCHASE)]) == ImportResult(1, 0)
+
+    assert _wkns(import_orderbook) == {PURCHASE.isin: "A0RPWH"}
+
+
+def test_import_keeps_another_wkn_of_a_known_security(
+    import_orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    security_id = import_orderbook.record_purchase(purchase_form())
+    assert isinstance(security_id, int)
+    corrected = import_orderbook.correct_security(
+        security_id, "Welt-ETF", "ETF", PURCHASE.isin, "A1JA1R"
+    )
+    assert corrected == []
+
+    assert import_orderbook.import_orders([fields(PURCHASE)]) == ImportResult(1, 0)
+
+    assert _wkns(import_orderbook) == {PURCHASE.isin: "A1JA1R"}
+
+
+def test_import_adds_no_wkn_that_belongs_to_another_security(
+    import_orderbook: Orderbook, purchase_form: FormFactory
+) -> None:
+    other_id = import_orderbook.record_purchase(
+        purchase_form(name="Bank", type="STOCK", isin="DE0005140008")
+    )
+    assert isinstance(other_id, int)
+    assert (
+        import_orderbook.correct_security(other_id, "Bank", "STOCK", "DE0005140008", "A0RPWH") == []
+    )
+    assert isinstance(import_orderbook.record_purchase(purchase_form()), int)
+    stock = replace(SALE, isin="US0378331005", name="Beispiel-Aktie", kind=TradeKind.BUY)
+
+    result = import_orderbook.import_orders([fields(PURCHASE), fields(stock)])
+
+    assert result == ImportResult(2, 0)
+    assert _wkns(import_orderbook) == {
+        "DE0005140008": "A0RPWH",
+        PURCHASE.isin: None,
+        "US0378331005": None,
+    }

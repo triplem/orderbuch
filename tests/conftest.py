@@ -210,6 +210,7 @@ PURCHASE = Settlement(
     costs=Decimal("5.90"),
     venue="XETRA",
     order_number="000123456789-001",
+    wkn="A0RPWH",
 )
 
 # An invented sale of AC-5 of ext-0012 that the purchase of AC-2 covers.
@@ -223,6 +224,7 @@ SALE = Settlement(
     costs=Decimal("6.40"),
     venue="GETTEX",
     order_number="000223456789-001",
+    wkn="A0RPWH",
 )
 # The sale of AC-5 over more shares than the purchase of AC-2 holds.
 SALE_30 = replace(SALE, quantity=30, order_number="000323456789-001")

@@ -152,6 +152,7 @@ def test_hidden_fields_carry_only_the_orders_to_take(import_client: TestClient) 
         "costs": ["5.90"],
         "venue": ["XETRA"],
         "order_number": ["000123456789-001"],
+        "wkn": ["A0RPWH"],
         "rejected": ["2"],
     }
     assert 'hx-post="/import"' in fragment
@@ -300,6 +301,7 @@ def test_a_pdf_goes_from_the_preview_to_the_stored_order(
         assert security.id is not None
         [trade] = uow.trades.for_security(security.id)
     assert trade.note == "Ordernummer 000123456789-001"
+    assert security.wkn == "A0RPWH"
     position = pdf_client.get(f"/positions/{security.id}").text
     assert "Welt-ETF" in position
     leaks = [p for p in PERSONAL if p in preview + result + position]

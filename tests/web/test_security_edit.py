@@ -139,3 +139,53 @@ def test_position_links_to_the_security_edit(client: TestClient) -> None:
     page = _page_with_both_orders(client)
 
     assert '<a href="/securities/1/edit">Wertpapier bearbeiten</a>' in page
+
+
+def test_edit_page_shows_the_field_wkn(client: TestClient) -> None:
+    _page_with_both_orders(client)
+
+    page = client.get("/securities/1/edit").text
+
+    assert '<label for="wkn">WKN</label>' in page
+    assert 'name="wkn" type="text" value=""' in page
+
+
+def test_corrected_wkn_is_stored_in_capitals_and_shown_again(client: TestClient) -> None:
+    _page_with_both_orders(client)
+
+    assert _edit(client, CORRECTED | {"wkn": "a0rpwh"}) == "/positions/1"
+
+    assert 'name="wkn" type="text" value="A0RPWH"' in client.get("/securities/1/edit").text
+
+
+def test_emptied_wkn_removes_it(client: TestClient) -> None:
+    _page_with_both_orders(client)
+    assert _edit(client, CORRECTED | {"wkn": "A0RPWH"}) == "/positions/1"
+
+    assert _edit(client, CORRECTED | {"wkn": ""}) == "/positions/1"
+
+    assert 'name="wkn" type="text" value=""' in client.get("/securities/1/edit").text
+
+
+def test_wkn_of_another_security_is_rejected(client: TestClient) -> None:
+    _with_second_security(client)
+    stock = {"name": "Beispiel-Aktie", "type": "STOCK", "isin": "US0378331005", "wkn": "865985"}
+    assert client.post("/securities/2/edit", data=stock).status_code == 303
+
+    body = _edit(client, CORRECTED | {"wkn": "865985"}, htmx=True)
+
+    assert "Diese WKN gehört schon zu „Beispiel-Aktie“." in body
+    assert 'name="wkn" type="text" value="865985" class="err"' in body
+    assert "Welt-ETF Acc" not in client.get("/positions/1").text
+
+
+def test_invalid_wkn_is_named_in_the_form(client: TestClient) -> None:
+    _page_with_both_orders(client)
+
+    body = _edit(client, CORRECTED | {"wkn": "A0RP"}, htmx=True)
+
+    assert "Ungültige WKN: sechs Buchstaben oder Ziffern." in body
+
+
+def test_purchase_form_has_no_field_wkn(client: TestClient) -> None:
+    assert 'name="wkn"' not in client.get("/purchases/new").text
