@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0016 · Dunkles Theme</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:64rem;color:#222;background:#fff}
+h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+.page{border:1px solid #999;border-radius:6px;padding:1rem 1.25rem;margin:1rem 0}
+.light{--bg:#fff;--fg:#222;--muted:#666;--line:#e3e3e3;--accent:#1a4fa0;--pos:#1b7a2b;--neg:#b3261e;--errbg:#fdf0ef}
+.dark{--bg:#15171a;--fg:#e4e6eb;--muted:#9aa0a6;--line:#3a3f45;--accent:#7aa7ff;--pos:#5cc46b;--neg:#ff7b6e;--errbg:#3a1f1d}
+.page{background:var(--bg);color:var(--fg)}
+.page nav{display:flex;gap:1.25rem;align-items:center;border-bottom:1px solid var(--line);padding-bottom:.5rem;margin-bottom:1rem}
+.page nav a{color:var(--accent)}.page nav a.cur{font-weight:bold;color:inherit;text-decoration:none}
+.page nav .theme{margin-left:auto;border:1px solid var(--line);border-radius:4px;padding:.1rem .5rem;background:transparent;color:inherit}
+.page table{border-collapse:collapse;width:100%}.page td,.page th{border-bottom:1px solid var(--line);padding:.3rem .5rem;text-align:right}
+.page td:first-child,.page th:first-child{text-align:left}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.note{color:var(--muted);font-size:.85rem}
+.err{border:1px solid var(--neg);background:var(--errbg);padding:.3rem .6rem;border-radius:3px}
+.chart{height:7rem;border:1px solid var(--line);margin-top:1rem;position:relative}
+.chart span{position:absolute;bottom:.3rem;left:.5rem;color:var(--muted);font-size:.75rem}
+.chart i{position:absolute;left:8%;right:8%;top:45%;border-top:2px solid var(--accent)}
+.chart b{position:absolute;width:.5rem;height:.5rem;border-radius:50%}
+.states{display:flex;gap:2rem}.states div{border:1px solid #ccc;padding:.4rem .8rem;border-radius:4px}
+</style>
+</head>
+<body>
+
+<h2>Knopf in der Navigation (AC-2): ein Klick schaltet weiter</h2>
+<div class="states">
+<div>☀ <span class="note">Titel: „Darstellung: Hell“</span></div>
+<div>→ ☾ <span class="note">„Darstellung: Dunkel“</span></div>
+<div>→ ◐ <span class="note">„Darstellung: System“</span></div>
+<div>→ ☀ …</div>
+</div>
+
+<h2>Depot hell (AC-1, wie heute)</h2>
+<div class="page light">
+<nav><a class="cur">Depot</a><a>Kauf erfassen</a><a>Auswertung</a><button class="theme" title="Darstellung: Hell">☀</button></nav>
+<table>
+<tr><th>Wertpapier</th><th>Stück</th><th>Kurs</th><th>Gewinn</th></tr>
+<tr><td><a style="color:var(--accent)">Welt-ETF</a></td><td>87</td><td>98,76 €</td><td class="pos">+1.284,00 €</td></tr>
+<tr><td><a style="color:var(--accent)">Beispiel-Aktie</a></td><td>10</td><td>110,00 €</td><td class="neg">−109,90 €</td></tr>
+</table>
+<p class="note">Kurse vom 14.12.2026</p>
+<p class="err">Das Datum darf nicht in der Zukunft liegen.</p>
+<div class="chart"><i></i><b style="left:20%;top:40%;background:var(--pos)"></b><b style="left:70%;top:40%;background:var(--neg)"></b><span>Kursverlauf · Kauf ● Verkauf ●</span></div>
+</div>
+
+<h2>Depot dunkel (AC-1, AC-4, AC-6)</h2>
+<div class="page dark">
+<nav><a class="cur">Depot</a><a>Kauf erfassen</a><a>Auswertung</a><button class="theme" title="Darstellung: Dunkel">☾</button></nav>
+<table>
+<tr><th>Wertpapier</th><th>Stück</th><th>Kurs</th><th>Gewinn</th></tr>
+<tr><td><a style="color:var(--accent)">Welt-ETF</a></td><td>87</td><td>98,76 €</td><td class="pos">+1.284,00 €</td></tr>
+<tr><td><a style="color:var(--accent)">Beispiel-Aktie</a></td><td>10</td><td>110,00 €</td><td class="neg">−109,90 €</td></tr>
+</table>
+<p class="note">Kurse vom 14.12.2026</p>
+<p class="err">Das Datum darf nicht in der Zukunft liegen.</p>
+<div class="chart"><i></i><b style="left:20%;top:40%;background:var(--pos)"></b><b style="left:70%;top:40%;background:var(--neg)"></b><span>Kursverlauf · Kauf ● Verkauf ●</span></div>
+</div>
+
+<h2>Modus System (AC-5)</h2>
+<p class="note">Symbol ◐; die Seite ist hell oder dunkel wie das System und wechselt mit ihm, ohne neu zu laden.</p>
+
+</body>
+</html>
