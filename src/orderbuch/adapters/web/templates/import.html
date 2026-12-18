@@ -3,10 +3,10 @@
 {% block title %}Import · Orderbuch{% endblock %}
 {% block content %}
 <h1>Import</h1>
-<p>Wertpapierabrechnungen der comdirect (PDF, Kauf und Verkauf). Mehrere Dateien auf einmal sind möglich; gespeichert wird erst nach „Übernehmen“.</p>
+<p>Wertpapierabrechnungen der comdirect (PDF) und ihr CSV-Export „Abrechnungen“, Kauf und Verkauf. Mehrere Dateien auf einmal sind möglich; gespeichert wird erst nach „Übernehmen“.</p>
 {# The form posts without htmx too; the answer is then the whole page with the preview. #}
 <form method="post" action="/import/preview" enctype="multipart/form-data" hx-post="/import/preview" hx-encoding="multipart/form-data" hx-target="#import-result" hx-swap="outerHTML">
-  <input type="file" name="files" multiple accept=".pdf,application/pdf">
+  <input type="file" name="files" multiple accept=".pdf,.csv">
   <button type="submit" class="btn">Vorschau</button>
 </form>
 {% include "_import_preview.html" %}

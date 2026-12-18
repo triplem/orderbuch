@@ -94,14 +94,14 @@ def test_a_row_without_an_order_is_named_by_line_without_its_content() -> None:
     broken_day = CSV_PURCHASE_LINE.replace("09.06.2021,09.06.2021", "09.06.2021,31.02.2021")
     other_kind = CSV_PURCHASE_LINE.replace(",Kauf,", ",Umtausch,")
     broken_price = CSV_PURCHASE_LINE.replace(",112.420,", ",1x2.420,")
+    short_day = CSV_PURCHASE_LINE.replace("09.06.2021,09.06.2021", "09.06.2021,9.6.2021")
+    no_number = CSV_PURCHASE_LINE.replace(",112.420,", ",NaN,")
+    cut_off = CSV_PURCHASE_LINE[: CSV_PURCHASE_LINE.index(",Kauf,")]
+    lines = (broken_day, other_kind, broken_price, short_day, no_number, cut_off)
 
-    result = parse_settlements(settlements_csv(broken_day, other_kind, broken_price))
+    result = parse_settlements(settlements_csv(*lines))
 
-    assert result == [
-        "Zeile 2: keine Order erkennbar",
-        "Zeile 3: keine Order erkennbar",
-        "Zeile 4: keine Order erkennbar",
-    ]
+    assert result == [f"Zeile {n}: keine Order erkennbar" for n in range(2, 8)]
 
 
 def test_empty_lines_are_left_out_and_the_numbers_stay_those_of_the_file() -> None:

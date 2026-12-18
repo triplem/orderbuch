@@ -38,6 +38,9 @@ class _NoSettlementError(Exception):
 
 class ComdirectReader:
     def read(self, data: bytes) -> list[ImportItem | str] | str | None:
+        # Every PDF starts with this mark; a file without it is left to the other readers.
+        if not data.startswith(b"%PDF"):
+            return None
         try:
             text = extract_text(data)
         except Exception:
