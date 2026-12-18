@@ -8,6 +8,7 @@ from pathlib import Path
 
 import uvicorn
 
+from orderbuch.adapters.csv.comdirect import ComdirectCsvReader
 from orderbuch.adapters.pdf.comdirect import ComdirectReader
 from orderbuch.adapters.prices.eodhd import EodhdPriceSource
 from orderbuch.adapters.sqlite import OutdatedDataFile, SqliteUnitOfWork, open_database
@@ -71,7 +72,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit(2) from error
     key_path: Path = args.eodhd_key or default_key_path(os.environ)
     orderbook = Orderbook(
-        lambda: SqliteUnitOfWork(conn), LocalClock(), _price_source(key_path), ComdirectReader()
+        lambda: SqliteUnitOfWork(conn),
+        LocalClock(),
+        _price_source(key_path),
+        [ComdirectReader(), ComdirectCsvReader()],
     )
     try:
         uvicorn.run(create_app(orderbook, key_path), host="127.0.0.1", port=args.port)

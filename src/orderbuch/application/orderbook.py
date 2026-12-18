@@ -12,6 +12,7 @@ from orderbuch.domain.model import (
     FetchedPrice,
     FetchReport,
     FetchResult,
+    ImportItem,
     ImportPreview,
     ImportResult,
     ImportRow,
@@ -30,9 +31,9 @@ from orderbuch.domain.model import (
 )
 from orderbuch.domain.ports import (
     Clock,
+    ImportReader,
     PriceSource,
     PriceSourceError,
-    SettlementReader,
     UnitOfWork,
 )
 from orderbuch.domain.validation import (
@@ -71,6 +72,7 @@ _HISTORY_DAYS = 365
 MAX_FILES = 50
 MAX_FILE_BYTES = 5 * 1024 * 1024
 TOO_LARGE = "Datei zu groß"
+UNKNOWN_FILE = "keine bekannte Dateiart"
 
 
 @dataclass(frozen=True)
@@ -173,13 +175,14 @@ class Orderbook:
         uow_factory: Callable[[], UnitOfWork],
         clock: Clock,
         price_source: PriceSource | None = None,
-        settlement_reader: SettlementReader | None = None,
+        import_readers: Sequence[ImportReader] = (),
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         # None while no key file is readable; the orderbook then works without fetching.
         self._price_source = price_source
-        self._settlement_reader = settlement_reader
+        # In the order they are asked; the first that knows a file reads it.
+        self._import_readers = tuple(import_readers)
 
     def today(self) -> date:
         """The day of the clock, so that an adapter needs no clock of its own."""
@@ -389,25 +392,29 @@ class Orderbook:
         return FetchResult(security, point, None)
 
     def can_import(self) -> bool:
-        return self._settlement_reader is not None
+        return bool(self._import_readers)
 
     def preview_import(self, files: Sequence[tuple[str, bytes]]) -> ImportPreview:
-        """Read each file and mark its settlement; nothing is stored.
+        """Read each file with the first reader that knows it and mark its settlements; nothing
+        is stored.
 
-        The bytes go to the reader only, so nothing of a file but its name and the fields of
+        The bytes go to the readers only, so nothing of a file but its name and the fields of
         the order leaves this method (AC-8).
         """
-        reader = self._settlement_reader
-        if reader is None:
+        if not self._import_readers:
             raise ValueError("Ohne Leser gibt es keinen Import.")
         settlements: list[Settlement] = []
         unread: list[Unread] = []
         for filename, data in files:
-            result = TOO_LARGE if len(data) > MAX_FILE_BYTES else reader.read(data)
+            result = TOO_LARGE if len(data) > MAX_FILE_BYTES else self._read(data)
             if isinstance(result, str):
                 unread.append(Unread(filename, result))
-            else:
-                settlements.append(result)
+                continue
+            for entry in result:
+                if isinstance(entry, str):
+                    unread.append(Unread(filename, entry))
+                else:
+                    settlements.append(entry)
         today = self._clock.today()
         checked = [(s, check_settlement(s, today)) for s in settlements]
         valid = [s for s, errors in checked if not errors]
@@ -426,6 +433,13 @@ class Orderbook:
             for s, errors in checked
         ]
         return ImportPreview(rows, unread)
+
+    def _read(self, data: bytes) -> list[ImportItem | str] | str:
+        for reader in self._import_readers:
+            result = reader.read(data)
+            if result is not None:
+                return result
+        return UNKNOWN_FILE
 
     def import_orders(self, rows: Sequence[Mapping[str, str]]) -> ImportResult | list[FieldError]:
         """Store the rows still to take, by day; a wrong field in any row stores nothing.

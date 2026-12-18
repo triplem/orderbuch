@@ -3,9 +3,10 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from conftest import ORDER_1_FIELDS
+from conftest import CSV_PURCHASE_LINE, ORDER_1_FIELDS, PURCHASE_LINES, settlements_csv
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pdf_writer import write_pdf
 
 from orderbuch.main import LocalClock, default_data_path, default_key_path, main
 
@@ -185,3 +186,27 @@ def test_main_builds_the_reader_of_comdirect_settlements(
     app, _page = _serve(["--data", str(tmp_path / "t.db")], monkeypatch)
 
     assert app.state.orderbook.can_import()
+
+
+def test_main_reads_pdfs_and_csvs_of_the_comdirect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    previews: list[str] = []
+
+    def run(app: FastAPI, **_options: object) -> None:
+        files = [
+            ("files", ("Abrechnung.pdf", write_pdf(PURCHASE_LINES), "application/pdf")),
+            (
+                "files",
+                ("Abrechnungen.csv", settlements_csv(CSV_PURCHASE_LINE).encode(), "text/csv"),
+            ),
+        ]
+        client = TestClient(app, follow_redirects=False)
+        previews.append(client.post("/import/preview", files=files).text)
+
+    monkeypatch.setattr("orderbuch.main.uvicorn.run", run)
+
+    main(["--data", str(tmp_path / "t.db")])
+
+    [preview] = previews
+    assert "Vorschau: 2 Orders werden übernommen, 0 abgewiesen" in preview

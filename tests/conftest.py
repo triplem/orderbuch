@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -12,7 +12,7 @@ from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
 from orderbuch.adapters.web.app import create_app
 from orderbuch.application.orderbook import Orderbook
 from orderbuch.domain.model import Listing, PurchaseForm, SaleForm, Settlement, TradeKind
-from orderbuch.domain.ports import PriceSourceError, SettlementReader
+from orderbuch.domain.ports import ImportReader, PriceSourceError
 
 TODAY = date(2026, 12, 8)
 # The valuation day of the examples of ext-0006; their returns per year hold only on this day.
@@ -95,10 +95,10 @@ def _orderbook(
     connection: Connection,
     day: date,
     price_source: FakePriceSource | None = None,
-    settlement_reader: SettlementReader | None = None,
+    import_readers: Sequence[ImportReader] = (),
 ) -> Orderbook:
     factory: Callable[[], SqliteUnitOfWork] = lambda: SqliteUnitOfWork(connection)  # noqa: E731 - a one-line factory reads clearer than a def
-    return Orderbook(factory, FixedClock(day), price_source, settlement_reader)
+    return Orderbook(factory, FixedClock(day), price_source, import_readers)
 
 
 @pytest.fixture
@@ -235,8 +235,11 @@ NOT_IN_EUR = "Kurs nicht in EUR"
 FRACTIONS = "Bruchstücke werden nicht unterstützt"
 UNREADABLE = "keine lesbare PDF"
 
+# A file as a reader gives it: one settlement, several entries of a CSV, or a reason.
+type ReadFile = Settlement | list[Settlement | str] | str
+
 # What the fake reader finds in a file; each test file holds its own name as its content.
-SETTLEMENT_FILES: dict[str, Settlement | str] = {
+SETTLEMENT_FILES: dict[str, ReadFile] = {
     "kauf.pdf": PURCHASE,
     "verkauf.pdf": SALE,
     "verkauf_30.pdf": SALE_30,
@@ -248,16 +251,20 @@ SETTLEMENT_FILES: dict[str, Settlement | str] = {
 }
 
 
-class FakeSettlementReader:
-    """Reads a file whose content is a file name of SETTLEMENT_FILES, and counts the reads."""
+class FakeImportReader:
+    """Reads a file whose content is a file name of its files, and counts the reads.
 
-    def __init__(self, files: Mapping[str, Settlement | str] = SETTLEMENT_FILES) -> None:
+    A file it does not know is not of its kind, as a CSV is not for the reader of PDFs.
+    """
+
+    def __init__(self, files: Mapping[str, ReadFile] = SETTLEMENT_FILES) -> None:
         self.files = files
         self.reads = 0
 
-    def read(self, data: bytes) -> Settlement | str:
+    def read(self, data: bytes) -> list[Settlement | str] | str | None:
         self.reads += 1
-        return self.files[data.decode()]
+        found = self.files.get(data.decode())
+        return [found] if isinstance(found, Settlement) else found
 
 
 def upload(*names: str) -> list[tuple[str, bytes]]:
@@ -266,15 +273,55 @@ def upload(*names: str) -> list[tuple[str, bytes]]:
 
 
 @pytest.fixture
-def settlement_reader() -> FakeSettlementReader:
-    return FakeSettlementReader()
+def import_reader() -> FakeImportReader:
+    return FakeImportReader()
 
 
 @pytest.fixture
-def import_orderbook(connection: Connection, settlement_reader: FakeSettlementReader) -> Orderbook:
-    return _orderbook(connection, TODAY, settlement_reader=settlement_reader)
+def import_orderbook(connection: Connection, import_reader: FakeImportReader) -> Orderbook:
+    return _orderbook(connection, TODAY, import_readers=[import_reader])
 
 
 @pytest.fixture
 def import_client(import_orderbook: Orderbook) -> TestClient:
     return TestClient(create_app(import_orderbook), follow_redirects=False)
+
+
+# The header of the CSV export "Abrechnungen" of the comdirect, character for character as in
+# the section "Dateiformate" of the spec of ext-0015; the rows below are invented in its layout.
+SETTLEMENTS_HEADER = (
+    "Abrechnungstag,Datum Ausführung,WKN,ISIN,Bezeichnung,Geschäftsart,Stücke/Nom.,Kurs,Währung,"
+    "Kurswert EUR,Kundenendbetrag EUR,Entgelt (Summe eigen und fremd) EUR,Orderprovision EUR,"
+    "Börsenplatzabhängiges Entgelt EUR,Kanalzuschlag EUR,Umschreibeentgelt EUR,"
+    '"Abwicklungsentgelt ""Clearstream"" / ""Streifband"" EUR",Ausgabeaufschlag gesamt EUR,'
+    "Fremde Spesen EUR,Maklercourtage EUR,Lieferspesen EUR,Börsenspesen EUR,"
+    "Transaktionssteuer(n) EUR,Versandpauschale EUR,Rücknahmeabschlag EUR,"
+    "Bonifikation Kunde EUR,Ordernummer,Devisenkurs"
+)
+# The purchase of AC-1 of ext-0015.
+CSV_PURCHASE_LINE = (
+    '09.06.2021,09.06.2021,A0RPWH,IE00B4L5Y983,Welt-ETF,Kauf,87.000,112.420,EUR,"-9,780.54",'
+    '"-9,824.03",-43.49,-29.35,-2.50,,,,,,,,-11.64,,,,,0000226782881,'
+)
+CSV_PURCHASE = Settlement(
+    kind=TradeKind.BUY,
+    isin=WELT_ISIN,
+    name="Welt-ETF",
+    date=date(2021, 6, 9),
+    quantity=87,
+    price=Decimal("112.42"),
+    costs=Decimal("43.49"),
+    venue="",
+    order_number="0000226782881",
+    wkn="A0RPWH",
+)
+# The purchase of PURCHASE_LINES as the CSV lists it, under another order number.
+CSV_PDF_PURCHASE_LINE = (
+    '12.03.2019,12.03.2019,A0RPWH,IE00B4L5Y983,Welt-ETF,Kauf,20.000,50.100,EUR,"-1,002.00",'
+    '"-1,007.90",-5.90,-5.90,,,,,,,,,,,,,,0000123456789,'
+)
+
+
+def settlements_csv(*lines: str) -> str:
+    """An export "Abrechnungen" with the given rows, as the comdirect writes it: LF, no BOM."""
+    return "".join(f"{line}\n" for line in (SETTLEMENTS_HEADER, *lines))

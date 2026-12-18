@@ -73,6 +73,7 @@ modules = [
     "orderbuch.adapters.sqlite",
     "orderbuch.adapters.prices",
     "orderbuch.adapters.pdf",
+    "orderbuch.adapters.csv",
 ]
 
 [[tool.importlinter.contracts]]
@@ -85,6 +86,7 @@ forbidden_modules = [
     "sqlite3",
     "pdfplumber",
     "pypdf",
+    "csv",
     "httpx",
     "requests",
     "urllib",

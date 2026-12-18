@@ -140,6 +140,10 @@ class Settlement:
     wkn: str = ""
 
 
+# What a file of an import holds; dividends join with ext-0015 INC-3.
+type ImportItem = Settlement
+
+
 class ImportStatus(StrEnum):
     """What the import does with a settlement; the values are the marks of the preview."""
 
