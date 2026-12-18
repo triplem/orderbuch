@@ -8,7 +8,7 @@ from io import BytesIO
 
 from pypdf import PdfReader
 
-from orderbuch.domain.model import Settlement, TradeKind
+from orderbuch.domain.model import ImportItem, Settlement, TradeKind
 
 UNREADABLE = "keine lesbare PDF"
 NOT_A_SETTLEMENT = "keine Wertpapierabrechnung"
@@ -37,13 +37,14 @@ class _NoSettlementError(Exception):
 
 
 class ComdirectReader:
-    def read(self, data: bytes) -> Settlement | str:
+    def read(self, data: bytes) -> list[ImportItem | str] | str | None:
         try:
             text = extract_text(data)
         except Exception:
             # pypdf raises errors of many kinds whose texts may quote the file; none leaves (AC-8).
             return UNREADABLE
-        return parse_settlement(text)
+        settlement = parse_settlement(text)
+        return settlement if isinstance(settlement, str) else [settlement]
 
 
 def extract_text(data: bytes) -> str:

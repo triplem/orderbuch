@@ -7,10 +7,10 @@ from typing import Protocol, Self
 from orderbuch.domain.model import (
     Dividend,
     FetchedPrice,
+    ImportItem,
     Listing,
     ManualPrice,
     Security,
-    Settlement,
     Trade,
 )
 
@@ -83,7 +83,11 @@ class PriceSource(Protocol):
     def history(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]: ...
 
 
-class SettlementReader(Protocol):
-    def read(self, data: bytes) -> Settlement | str:
-        """The settlement in the file, or in German why the file holds none."""
+class ImportReader(Protocol):
+    def read(self, data: bytes) -> list[ImportItem | str] | str | None:
+        """The entries of the file, or in German why the file holds none; None for a file of
+        another kind, which the next reader may know.
+
+        A file of several entries names in German each one it cannot take, in their place.
+        """
         ...
