@@ -72,6 +72,57 @@ Ziffer direkt vor der Währung des Ertrags im Buchungstext, Datum aus
 `ERTRAEGNISGUTSCHRIFT VOM TT.MM.JJ` (zweistellige Jahre als 20JJ), sonst
 der Buchungstag; Betrag = `Umsatz in EUR` im deutschen Format.
 
+**Dateiformate, Zeichen für Zeichen.** Die Kopfzeilen stammen aus den
+echten Exporten (nur Spaltennamen, keine Daten); die Datenzeilen sind
+erfunden, mit Aufbau und Zahlenformat der echten. Die Leser nennen jede
+Spalte genau mit diesem Namen, und die Tests nutzen genau diese
+Kopfzeilen (ext-0015 INC-2, erster Lauf: geratener Spaltenname
+`Stücke` statt `Stücke/Nom.`).
+
+Abrechnungen-CSV (UTF-8, ohne BOM, LF; Kopfzeile in einer Zeile):
+
+```text
+Abrechnungstag,Datum Ausführung,WKN,ISIN,Bezeichnung,Geschäftsart,Stücke/Nom.,Kurs,Währung,Kurswert EUR,Kundenendbetrag EUR,Entgelt (Summe eigen und fremd) EUR,Orderprovision EUR,Börsenplatzabhängiges Entgelt EUR,Kanalzuschlag EUR,Umschreibeentgelt EUR,"Abwicklungsentgelt ""Clearstream"" / ""Streifband"" EUR",Ausgabeaufschlag gesamt EUR,Fremde Spesen EUR,Maklercourtage EUR,Lieferspesen EUR,Börsenspesen EUR,Transaktionssteuer(n) EUR,Versandpauschale EUR,Rücknahmeabschlag EUR,Bonifikation Kunde EUR,Ordernummer,Devisenkurs
+09.06.2021,09.06.2021,A0RPWH,IE00B4L5Y983,WELT-ETF DLA,Kauf,87.000,112.420,EUR,"-9,780.54","-9,824.03",-43.49,-29.35,-2.50,,,,,,,,-11.64,,,,,0000226782881,
+```
+
+- Gelesen werden `Datum Ausführung`, `WKN`, `ISIN`, `Bezeichnung`,
+  `Geschäftsart`, `Stücke/Nom.`, `Kurs`, `Währung`, `Entgelt (Summe
+  eigen und fremd) EUR` und `Ordernummer`; die übrigen Spalten nicht.
+- Beträge sind negativ bei Kauf und positiv bei Verkauf; Kosten sind
+  der Betrag des Entgelts ohne Vorzeichen. Ein leeres Entgelt ist 0.
+
+Umsätze-CSV (Latin-1, CRLF). Ein Export hat einen oder zwei Abschnitte:
+„Umsätze Verrechnungskonto“ und „Umsätze Depot“; ein Export kann auch
+nur den Abschnitt „Umsätze Depot“ haben. Die erste Zeile ist leer oder
+`;`. Aufbau mit erfundenen Werten:
+
+```text
+;
+"Umsätze Verrechnungskonto";"Zeitraum: 180 Tage";
+"Neuer Kontostand";"65,97 EUR";
+
+"Buchungstag";"Wertstellung (Valuta)";"Vorgang";"Buchungstext";"Umsatz in EUR";
+"14.12.2026";"15.12.2026";"Kupon";" Buchungstext: ERTRAEGNISGUTSCHRIFT VOM 11.12.26 DEPOTBESTAND: 100,000 WELT-ETF DLA A0RPWH USD 0,018 Abr.Betrag Brutto 2,15 EUR Steuerabzug 0,40- EUR Ref. 7Q2X41AB9K0LMN3P/4";"1,75";
+"01.12.2026";"01.12.2026";"Depotentgelt";" Buchungstext: Depotentgelt";"-1,00";
+
+"Alter Kontostand";"64,22 EUR";
+
+"Umsätze Depot";"Zeitraum: 180 Tage";
+
+"Buchungstag";"Geschäftstag";"Stück / Nom.";"Bezeichnung";"WKN";"Währung";"Ausführungskurs";"Umsatz in EUR";
+"10.11.2026";"07.11.2026";"10";"WELT-ETF DLA";"A0RPWH";"EUR";"98,10";"-981,00";
+```
+
+- Erkannt ist die Datei an einer Zeile, die mit `"Umsätze ` beginnt.
+  Ein Export ohne Abschnitt „Umsätze Verrechnungskonto“ ist erkannt und
+  liefert keine Einträge (leere Liste), keinen Grund.
+- Gelesen werden nur die Zeilen nach der Kopfzeile `"Buchungstag";
+  "Wertstellung (Valuta)";…` mit `Vorgang` `Kupon`, bis zur nächsten
+  leeren Zeile. Der Buchungstext beginnt mit einem Leerzeichen; die WKN
+  steht direkt vor der Währung des Ertrags (`A0RPWH USD`), die Referenz
+  nach `Ref. ` bis zum Ende des Texts.
+
 **WKN.** Optional, sechs Zeichen `[A-Z0-9]`, in Großbuchstaben; leer ist
 erlaubt. Eindeutig über alle Wertpapiere (Spalte `UNIQUE`, `NULL` für
 keine). Das Formular „Wertpapier ändern“ zeigt das Feld; eine WKN eines
