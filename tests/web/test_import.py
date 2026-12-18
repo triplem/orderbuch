@@ -21,6 +21,7 @@ from orderbuch.adapters.pdf.comdirect import ComdirectReader
 from orderbuch.adapters.sqlite import SqliteUnitOfWork
 from orderbuch.adapters.web.app import create_app
 from orderbuch.application.orderbook import MAX_FILE_BYTES, MAX_FILES, Orderbook
+from orderbuch.domain.ports import ImportReader
 
 HX = {"HX-Request": "true"}
 PDF = "application/pdf"
@@ -284,7 +285,7 @@ def test_without_a_reader_the_routes_answer_409(client: TestClient) -> None:
 
 @pytest.fixture
 def pdf_client(connection: Connection) -> TestClient:
-    readers = [ComdirectReader(), ComdirectCsvReader()]
+    readers: list[ImportReader] = [ComdirectReader(), ComdirectCsvReader()]
     orderbook = _orderbook(connection, TODAY, import_readers=readers)
     return TestClient(create_app(orderbook), follow_redirects=False)
 

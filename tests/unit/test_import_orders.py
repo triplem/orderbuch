@@ -14,6 +14,7 @@ from conftest import (
     UNREADABLE,
     FakeImportReader,
     FormFactory,
+    ReadFile,
     _orderbook,
     upload,
 )
@@ -100,7 +101,7 @@ def test_preview_does_not_read_a_file_over_the_limit(
 
 # The purchase of the PDF as the CSV "Abrechnungen" lists it: no venue, another order number.
 CSV_PURCHASE = replace(PURCHASE, venue="", order_number="0000123456789")
-CSV_FILES = {
+CSV_FILES: dict[str, ReadFile] = {
     "abrechnungen.csv": [CSV_PURCHASE, f"Zeile 3: {NOT_IN_EUR}", SALE],
     "fremd.csv": "keine bekannte CSV der comdirect",
 }
