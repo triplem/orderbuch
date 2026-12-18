@@ -25,7 +25,7 @@ _DAY = re.compile(r"Geschäftstag\s*:\s*(\d{2}\.\d{2}\.\d{4})")
 _VENUE = re.compile(r"Ausführungsplatz\s*:\s*(\S+)")
 _NAME_HEADER = re.compile(r"^\s*Wertpapier-Bezeichnung\b")
 # The WKN closes the line of the name; it has six characters, at least one a digit.
-_NAME = re.compile(r"^\s*(\S.*?)\s+(?=[A-Z0-9]*\d)[A-Z0-9]{6}\s*$")
+_NAME = re.compile(r"^\s*(\S.*?)\s+((?=[A-Z0-9]*\d)[A-Z0-9]{6})\s*$")
 _ISIN = re.compile(r"(?:^|\s)([A-Z]{2}[A-Z0-9]{9}\d)\s*$", re.MULTILINE)
 _SHARES = re.compile(r"St\.\s+([\d.,]+)\s+([A-Z]{3})\s+([\d.,]+)")
 _FEES_LINE = re.compile(r"Summe Entgelte")
@@ -62,16 +62,18 @@ def parse_settlement(text: str) -> Settlement | str:
         return NOT_A_SETTLEMENT
     try:
         quantity, price = _shares(text)
+        name, wkn = _name_and_wkn(lines)
         return Settlement(
             kind=kind,
             isin=_search(_ISIN, text),
-            name=_name(lines),
+            name=name,
             date=_day(_search(_DAY, text)),
             quantity=quantity,
             price=price,
             costs=_fees(text),
             venue=_search(_VENUE, text),
             order_number=_search(_ORDER_NUMBER, text),
+            wkn=wkn,
         )
     except _NoSettlementError as reason:
         return str(reason)
@@ -84,14 +86,14 @@ def _search(pattern: re.Pattern[str], text: str) -> str:
     return match.group(1)
 
 
-def _name(lines: list[str]) -> str:
+def _name_and_wkn(lines: list[str]) -> tuple[str, str]:
     # The name stands next to its header: below it as printed, above it as pypdf gives it.
     for index, line in enumerate(lines):
         if _NAME_HEADER.match(line):
             for neighbour in lines[index + 1 : index + 2] + lines[max(index - 1, 0) : index]:
                 match = _NAME.match(neighbour)
                 if match:
-                    return " ".join(match.group(1).split())
+                    return " ".join(match.group(1).split()), match.group(2)
     raise _NoSettlementError(NOT_A_SETTLEMENT)
 
 

@@ -336,6 +336,7 @@ class SecurityFields(BaseModel):
     name: str = ""
     type: str = ""
     isin: str = ""
+    wkn: str = ""
 
 
 def _stored_security(request: Request, security_id: int) -> Security:
@@ -364,7 +365,9 @@ def _security_response(
 @router.get("/securities/{security_id}/edit")
 def security_edit_page(request: Request, security_id: int) -> HTMLResponse:
     security = _stored_security(request, security_id)
-    fields = SecurityFields(name=security.name, type=security.type.value, isin=security.isin)
+    fields = SecurityFields(
+        name=security.name, type=security.type.value, isin=security.isin, wkn=security.wkn or ""
+    )
     return _security_response(request, security, fields)
 
 
@@ -373,7 +376,7 @@ def security_edit_post(
     request: Request, security_id: int, fields: Annotated[SecurityFields, Form()]
 ) -> Response:
     errors = _orderbook(request).correct_security(
-        security_id, fields.name, fields.type, fields.isin
+        security_id, fields.name, fields.type, fields.isin, fields.wkn
     )
     if errors is None:
         raise HTTPException(status_code=404, detail="Wertpapier nicht gefunden")
@@ -663,6 +666,7 @@ _ROW_FIELDS = (
     "costs",
     "venue",
     "order_number",
+    "wkn",
 )
 
 
@@ -678,6 +682,7 @@ class ImportFields(BaseModel):
     costs: list[str] = []
     venue: list[str] = []
     order_number: list[str] = []
+    wkn: list[str] = []
     rejected: str = ""  # the rows the preview did not offer to take, counted in the result
 
 

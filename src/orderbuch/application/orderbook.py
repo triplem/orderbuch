@@ -38,6 +38,7 @@ from orderbuch.domain.ports import (
 from orderbuch.domain.validation import (
     DIVIDENDS_FIRST,
     DUPLICATE_ISIN,
+    DUPLICATE_WKN,
     UNKNOWN_SECURITY,
     FieldError,
     normalize_isin,
@@ -132,10 +133,24 @@ def _classify(uow: UnitOfWork, settlements: Sequence[Settlement]) -> list[Import
     return classify(settlements, known, trades)
 
 
+def _security_for(uow: UnitOfWork, s: Settlement) -> Security:
+    """The security of a settlement, made or given the WKN of the settlement where it is free.
+
+    A WKN the security has already stays, as the investor may have corrected it.
+    """
+    security = uow.securities.by_isin(s.isin)
+    free = bool(s.wkn) and uow.securities.by_wkn(s.wkn) is None
+    if security is None:
+        wkn = s.wkn if free else None
+        return uow.securities.add(Security(None, s.isin, s.name, SecurityType.ETF, wkn))
+    if security.wkn is None and free:
+        security = replace(security, wkn=s.wkn)
+        uow.securities.update(security)
+    return security
+
+
 def _store(uow: UnitOfWork, s: Settlement) -> None:
-    security = uow.securities.by_isin(s.isin) or uow.securities.add(
-        Security(None, s.isin, s.name, SecurityType.ETF)
-    )
+    security = _security_for(uow, s)
     assert security.id is not None  # noqa: S101 - a stored security always has an id
     uow.trades.add(
         Trade(
@@ -297,10 +312,10 @@ class Orderbook:
             return uow.securities.get(security_id)
 
     def correct_security(
-        self, security_id: int, name: str, type_text: str, isin: str
+        self, security_id: int, name: str, type_text: str, isin: str, wkn: str = ""
     ) -> list[FieldError] | None:
         """Store corrected master data; an empty list means stored, None an unknown security."""
-        result = validate_security(name, type_text, isin, security_id)
+        result = validate_security(name, type_text, isin, security_id, wkn)
         errors = result if isinstance(result, list) else []
         with self._uow_factory() as uow:
             if uow.securities.get(security_id) is None:
@@ -310,6 +325,10 @@ class Orderbook:
             other = uow.securities.by_isin(normalize_isin(isin))
             if other is not None and other.id != security_id:
                 errors = [*errors, FieldError("isin", DUPLICATE_ISIN.format(name=other.name))]
+            typed_wkn = wkn.strip().upper()
+            owner = uow.securities.by_wkn(typed_wkn) if typed_wkn else None
+            if owner is not None and owner.id != security_id:
+                errors = [*errors, FieldError("wkn", DUPLICATE_WKN.format(name=owner.name))]
             if errors or isinstance(result, list):
                 return errors
             uow.securities.update(result)

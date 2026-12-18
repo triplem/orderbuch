@@ -43,6 +43,8 @@ class Security:
     isin: str
     name: str
     type: SecurityType
+    # Last and optional, so the many calls that know no WKN stay as they are.
+    wkn: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,6 +137,7 @@ class Settlement:
     costs: Decimal
     venue: str
     order_number: str
+    wkn: str = ""
 
 
 class ImportStatus(StrEnum):

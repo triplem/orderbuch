@@ -1,14 +1,15 @@
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS security (
     id INTEGER PRIMARY KEY,
     isin TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    type TEXT NOT NULL CHECK (type IN ('ETF', 'STOCK'))
+    type TEXT NOT NULL CHECK (type IN ('ETF', 'STOCK')),
+    wkn TEXT UNIQUE
 );
 CREATE TABLE IF NOT EXISTS trade (
     id INTEGER PRIMARY KEY,

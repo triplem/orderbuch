@@ -148,11 +148,24 @@ FIELDS = {
     "costs": "5.90",
     "venue": "XETRA",
     "order_number": "000123456789-001",
+    "wkn": "A0RPWH",
 }
 
 
 def test_settlement_from_fields_reads_the_hidden_fields() -> None:
     assert settlement_from_fields(FIELDS, TODAY) == PURCHASE
+
+
+def test_settlement_from_fields_reads_the_wkn_in_capitals_and_without_one() -> None:
+    assert settlement_from_fields(FIELDS | {"wkn": " a0rpwh "}, TODAY) == PURCHASE
+    assert settlement_from_fields(FIELDS | {"wkn": ""}, TODAY) == replace(PURCHASE, wkn="")
+
+
+def test_settlement_from_fields_rejects_a_wrong_wkn() -> None:
+    result = settlement_from_fields(FIELDS | {"wkn": "A0RP"}, TODAY)
+
+    assert isinstance(result, list)
+    assert [e.field for e in result] == ["wkn"]
 
 
 def test_settlement_from_fields_reads_a_sale_in_german_notation() -> None:
