@@ -140,28 +140,44 @@ class Settlement:
     wkn: str = ""
 
 
-# What a file of an import holds; dividends join with ext-0015 INC-3.
-type ImportItem = Settlement
+@dataclass(frozen=True)
+class DividendCredit:
+    """A dividend as the account of the bank credits it, net; the WKN names its security."""
+
+    wkn: str
+    date: date
+    amount: Decimal
+    reference: str  # what follows "Ref." in the text of the bank, else empty
+
+
+type ImportItem = Settlement | DividendCredit
 
 
 class ImportStatus(StrEnum):
-    """What the import does with a settlement; the values are the marks of the preview."""
+    """What the import does with an entry; the values are the marks of the preview."""
 
     TAKEN = "wird übernommen"
     STORED = "schon vorhanden"
     TWICE = "doppelt in der Auswahl"
     UNCOVERED = "nicht gedeckt"
     INVALID = "nicht übernehmbar"
+    UNKNOWN = "unbekannt"
 
 
 @dataclass(frozen=True)
 class ImportRow:
-    """An entry of the selection; detail says why an uncovered sale is not covered."""
+    """An entry of the selection; detail says why an uncovered sale is not covered.
+
+    security_name and isin are those of the security of the entry; a dividend whose WKN no
+    security carries has "WKN X" as name and an empty ISIN.
+    """
 
     item: ImportItem
     status: ImportStatus
     new_security: bool
     detail: str | None
+    security_name: str
+    isin: str
 
 
 @dataclass(frozen=True)

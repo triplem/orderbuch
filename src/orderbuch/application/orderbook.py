@@ -4,10 +4,11 @@ from datetime import date, timedelta
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.history import HistoryPoint, SecurityData, depot_history
-from orderbuch.domain.imports import check_settlement, classify, item_from_fields
+from orderbuch.domain.imports import check_settlement, classify, invalid_row, item_from_fields
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
+    DividendCredit,
     DividendForm,
     FetchedPrice,
     FetchReport,
@@ -125,14 +126,16 @@ def _dividends_first(uow: UnitOfWork, purchase_id: int, security_id: int) -> lis
     return []
 
 
-def _classify(uow: UnitOfWork, settlements: Sequence[Settlement]) -> list[ImportRow]:
-    known = {
-        s.isin: s
-        for isin in dict.fromkeys(x.isin for x in settlements)
-        if (s := uow.securities.by_isin(isin)) is not None
-    }
+def _classify(uow: UnitOfWork, items: Sequence[ImportItem]) -> list[ImportRow]:
+    isins = dict.fromkeys(x.isin for x in items if isinstance(x, Settlement))
+    known = {s.isin: s for isin in isins if (s := uow.securities.by_isin(isin)) is not None}
+    wkns = dict.fromkeys(x.wkn for x in items if isinstance(x, DividendCredit))
+    by_wkn = {wkn: s for wkn in wkns if (s := uow.securities.by_wkn(wkn)) is not None}
     trades = {s.id: uow.trades.for_security(s.id) for s in known.values() if s.id is not None}
-    return classify(settlements, known, trades)
+    dividends = {
+        s.id: uow.dividends.for_security(s.id) for s in by_wkn.values() if s.id is not None
+    }
+    return classify(items, known, by_wkn, trades, dividends)
 
 
 def _security_for(uow: UnitOfWork, s: Settlement) -> Security:
@@ -167,6 +170,17 @@ def _store(uow: UnitOfWork, s: Settlement) -> None:
             note=f"Ordernummer {s.order_number}",
         )
     )
+
+
+def _store_dividend(uow: UnitOfWork, row: ImportRow) -> None:
+    """Store a dividend after the orders, which make the security a dividend may belong to."""
+    d = row.item
+    security = uow.securities.by_isin(row.isin)
+    assert isinstance(d, DividendCredit)  # noqa: S101 - only rows of dividends come here
+    assert security is not None  # noqa: S101 - classify found it
+    assert security.id is not None  # noqa: S101 - a stored security always has an id
+    note = f"Kupon Ref. {d.reference}" if d.reference else None
+    uow.dividends.add(Dividend(None, security.id, d.date, d.amount, note))
 
 
 class Orderbook:
@@ -395,15 +409,15 @@ class Orderbook:
         return bool(self._import_readers)
 
     def preview_import(self, files: Sequence[tuple[str, bytes]]) -> ImportPreview:
-        """Read each file with the first reader that knows it and mark its settlements; nothing
+        """Read each file with the first reader that knows it and mark its entries; nothing
         is stored.
 
         The bytes go to the readers only, so nothing of a file but its name and the fields of
-        the order leaves this method (AC-8).
+        its orders and dividends leaves this method (AC-8 of ext-0012, AC-7 of ext-0015).
         """
         if not self._import_readers:
             raise ValueError("Ohne Leser gibt es keinen Import.")
-        settlements: list[Settlement] = []
+        items: list[ImportItem] = []
         unread: list[Unread] = []
         for filename, data in files:
             result = TOO_LARGE if len(data) > MAX_FILE_BYTES else self._read(data)
@@ -414,22 +428,15 @@ class Orderbook:
                 if isinstance(entry, str):
                     unread.append(Unread(filename, entry))
                 else:
-                    settlements.append(entry)
+                    items.append(entry)
         today = self._clock.today()
-        checked = [(s, check_settlement(s, today)) for s in settlements]
+        checked = [(s, check_settlement(s, today)) for s in items]
         valid = [s for s, errors in checked if not errors]
         with self._uow_factory() as uow:
             taken = iter(_classify(uow, valid))
         # The invalid rows keep their place among the classified ones, in the order of the files.
         rows = [
-            ImportRow(
-                s,
-                ImportStatus.INVALID,
-                new_security=False,
-                detail=" ".join(e.message for e in errors),
-            )
-            if errors
-            else next(taken)
+            invalid_row(s, " ".join(e.message for e in errors)) if errors else next(taken)
             for s, errors in checked
         ]
         return ImportPreview(rows, unread)
@@ -442,28 +449,33 @@ class Orderbook:
         return UNKNOWN_FILE
 
     def import_orders(self, rows: Sequence[Mapping[str, str]]) -> ImportResult | list[FieldError]:
-        """Store the rows still to take, by day; a wrong field in any row stores nothing.
+        """Store the rows still to take, orders by day, then dividends; a wrong field in any row
+        stores nothing.
 
-        The rows come back from the page, so they are checked and marked again: an order
-        stored since the preview is not stored twice.
+        The rows come back from the page, so they are checked and marked again: an order or a
+        dividend stored since the preview is not stored twice.
         """
         today = self._clock.today()
-        settlements: list[Settlement] = []
+        items: list[ImportItem] = []
         errors: list[FieldError] = []
         for number, fields in enumerate(rows, start=1):
             result = item_from_fields(fields, today)
             if isinstance(result, list):
                 errors.extend(FieldError(e.field, f"Zeile {number}: {e.message}") for e in result)
             else:
-                settlements.append(result)
+                items.append(result)
         if errors:
             return errors
         with self._uow_factory() as uow:
-            taken = [r.item for r in _classify(uow, settlements) if r.status is ImportStatus.TAKEN]
+            taken = [r for r in _classify(uow, items) if r.status is ImportStatus.TAKEN]
+            orders = [r.item for r in taken if isinstance(r.item, Settlement)]
             # Purchases first on a day, as the preview played them to cover the sales.
-            for s in sorted(taken, key=lambda s: (s.date, s.kind is TradeKind.SELL)):
+            for s in sorted(orders, key=lambda s: (s.date, s.kind is TradeKind.SELL)):
                 _store(uow, s)
-        return ImportResult(taken=len(taken), rejected=len(settlements) - len(taken))
+            for row in taken:
+                if isinstance(row.item, DividendCredit):
+                    _store_dividend(uow, row)
+        return ImportResult(taken=len(taken), rejected=len(items) - len(taken))
 
     def securities(self) -> list[Security]:
         with self._uow_factory() as uow:

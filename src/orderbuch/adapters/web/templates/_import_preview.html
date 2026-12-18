@@ -8,7 +8,7 @@
 </div>
 {% elif result %}
 <div class="result">
-  <strong class="pos">{{ result.taken }} {{ "Order" if result.taken == 1 else "Orders" }} übernommen, {{ rejected }} abgewiesen.</strong>
+  <strong class="pos">{{ result.taken }} übernommen, {{ rejected }} abgewiesen.</strong>
   <p><a href="/">Zur Depotübersicht</a> · <a href="/import">Weitere Dateien einlesen</a></p>
 </div>
 {% elif preview %}
@@ -16,9 +16,9 @@
   <strong>{{ summary }}</strong>
   {% if preview.rows %}
   <table>
-    <tr><th>Art</th><th>Wertpapier</th><th>Geschäftstag</th><th>Stück</th><th>Kurs</th><th>Kosten</th><th>Börse</th><th>Ergebnis</th></tr>
+    <tr><th>Art</th><th>Wertpapier</th><th>Datum</th><th>Stück</th><th>Kurs</th><th>Kosten / Betrag</th><th>Börse</th><th>Ergebnis</th></tr>
     {% for row in preview.rows %}{% set s = row.item %}
-    <tr><td>{{ "Kauf" if s.kind.name == "BUY" else "Verkauf" }}</td><td>{{ s.name }}{% if row.new_security %} <span class="tag">neues Wertpapier</span>{% endif %}</td><td>{{ s.date|german_date }}</td><td>{{ s.quantity }}</td><td>{{ s.price|eur }} €</td><td>{{ s.costs|eur }} €</td><td>{{ s.venue }}</td><td class="{{ 'pos' if row.status.name == 'TAKEN' else 'neg' }}">{{ row.status }}{% if row.detail %}: {{ row.detail }}{% endif %}</td></tr>
+    <tr>{% if s is dividend %}<td>Dividende</td><td>{{ row.security_name }}</td><td>{{ s.date|german_date }}</td><td></td><td></td><td>{{ s.amount|eur }} €</td><td></td>{% else %}<td>{{ "Kauf" if s.kind.name == "BUY" else "Verkauf" }}</td><td>{{ row.security_name }}{% if row.new_security %} <span class="tag">neues Wertpapier</span>{% endif %}</td><td>{{ s.date|german_date }}</td><td>{{ s.quantity }}</td><td>{{ s.price|eur }} €</td><td>{{ s.costs|eur }} €</td><td>{{ s.venue }}</td>{% endif %}<td class="{{ 'pos' if row.status.name == 'TAKEN' else 'neg' }}">{% if row.status.name == "UNKNOWN" %}Wertpapier mit WKN {{ s.wkn }} unbekannt{% else %}{{ row.status }}{% if row.detail %}: {{ row.detail }}{% endif %}{% endif %}</td></tr>
     {% endfor %}
   </table>
   {% endif %}
@@ -26,9 +26,22 @@
   <p class="neg">Nicht gelesen:</p>
   <ul>{% for file in preview.unread %}<li class="err">{{ file.filename }}: {{ file.reason }}</li>{% endfor %}</ul>
   {% endif %}
-  {# Only the orders to take travel on, as the fields of the order; nothing else of a file. #}
+  {# Only the rows to take travel on, as the fields of an order or a dividend; nothing else of a file. #}
   <form method="post" action="/import" hx-post="/import" hx-target="#import-result" hx-swap="outerHTML">
     {% for row in preview.rows if row.status.name == "TAKEN" %}{% set s = row.item %}
+    {% if s is dividend %}
+    <input type="hidden" name="kind" value="DIVIDEND">
+    <input type="hidden" name="isin" value="{{ row.isin }}">
+    <input type="hidden" name="name" value="">
+    <input type="hidden" name="date" value="{{ s.date.isoformat() }}">
+    <input type="hidden" name="quantity" value="">
+    <input type="hidden" name="price" value="">
+    <input type="hidden" name="costs" value="">
+    <input type="hidden" name="venue" value="">
+    <input type="hidden" name="order_number" value="{{ s.reference }}">
+    <input type="hidden" name="wkn" value="{{ s.wkn }}">
+    <input type="hidden" name="amount" value="{{ s.amount|plain }}">
+    {% else %}
     <input type="hidden" name="kind" value="{{ s.kind.value }}">
     <input type="hidden" name="isin" value="{{ s.isin }}">
     <input type="hidden" name="name" value="{{ s.name }}">
@@ -39,6 +52,8 @@
     <input type="hidden" name="venue" value="{{ s.venue }}">
     <input type="hidden" name="order_number" value="{{ s.order_number }}">
     <input type="hidden" name="wkn" value="{{ s.wkn }}">
+    <input type="hidden" name="amount" value="">
+    {% endif %}
     {% endfor %}
     <input type="hidden" name="rejected" value="{{ rejected }}">
     <button type="submit" class="btn"{% if rejected == preview.rows|length %} disabled{% endif %}>Übernehmen</button>

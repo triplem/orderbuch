@@ -17,6 +17,7 @@ from orderbuch.application.orderbook import MAX_FILE_BYTES, MAX_FILES, Orderbook
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
+    DividendCredit,
     DividendForm,
     FetchReport,
     ImportPreview,
@@ -47,6 +48,7 @@ _TEMPLATES.env.filters["pct"] = _or_dash(pct)
 _TEMPLATES.env.filters["german_date"] = _german_date
 # A hidden field carries the exact amount in a form that parse_decimal reads back (ADR-0005).
 _TEMPLATES.env.filters["plain"] = lambda value: f"{value:f}"
+_TEMPLATES.env.tests["dividend"] = lambda item: isinstance(item, DividendCredit)
 # tojson writes the chart data; its default json.dumps cannot write a Decimal as a number.
 _TEMPLATES.env.policies["json.dumps_function"] = chart_json
 _TEMPLATES.env.policies["json.dumps_kwargs"] = {}
@@ -608,10 +610,11 @@ def _count(n: int, one: str, many: str) -> str:
 def _preview_summary(preview: ImportPreview) -> str:
     taken = sum(r.status is ImportStatus.TAKEN for r in preview.rows)
     rejected = len(preview.rows) - taken
+    # Orders and dividends are counted together, so the summary names neither (wireframe).
     parts = [
-        f"{_count(taken, 'Order wird', 'Orders werden')} übernommen"
+        f"{taken} {'wird' if taken == 1 else 'werden'} übernommen"
         if taken
-        else "keine Order wird übernommen"
+        else "nichts wird übernommen"
     ]
     if taken or rejected:
         parts.append(f"{rejected} abgewiesen")
@@ -667,11 +670,15 @@ _ROW_FIELDS = (
     "venue",
     "order_number",
     "wkn",
+    "amount",
 )
 
 
 class ImportFields(BaseModel):
-    """The hidden fields of the preview: one list per field, one entry per order to take."""
+    """The hidden fields of the preview: one list per field, one entry per row to take.
+
+    A row of a dividend leaves the fields of an order empty, and one of an order the amount.
+    """
 
     kind: list[str] = []
     isin: list[str] = []
@@ -683,6 +690,7 @@ class ImportFields(BaseModel):
     venue: list[str] = []
     order_number: list[str] = []
     wkn: list[str] = []
+    amount: list[str] = []
     rejected: str = ""  # the rows the preview did not offer to take, counted in the result
 
 
