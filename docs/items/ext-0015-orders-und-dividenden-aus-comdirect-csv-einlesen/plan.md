@@ -96,8 +96,9 @@ Drei Increments nach Verhalten (architect, 2026-12-18).
 **Orders aus der Abrechnungen-CSV** (AC-1, AC-4 für Orders, AC-5).
 
 - **Tests zuerst:**
-  - `tests/unit/test_parse_csv.py`: `parse_settlements` mit erfundenen
-    Zeilen im Aufbau der Spec (UTF-8 mit und ohne BOM, US-Zahlen, Kosten
+  - `tests/unit/test_parse_csv.py`: `parse_settlements` mit genau der
+    Kopfzeile aus dem Abschnitt „Dateiformate“ der Spec, Zeichen für
+    Zeichen, und erfundenen Zeilen in deren Aufbau (UTF-8 mit und ohne BOM, US-Zahlen, Kosten
     aus „Entgelt (Summe eigen und fremd)“, Ordernummer, WKN), Zeile in
     Fremdwährung und mit Bruchstücken als „Zeile N: …“.
   - `tests/integration/test_csv_reader.py`: `ComdirectCsvReader().read`
@@ -130,7 +131,9 @@ AC-7).
 
 - **Tests zuerst:**
   - `tests/unit/test_parse_csv.py`: `parse_credits` mit erfundener
-    Umsätze-CSV in Latin-1 mit zwei Abschnitten: Kupon-Zeile mit WKN,
+    Umsätze-CSV in Latin-1 nach dem Aufbau im Abschnitt „Dateiformate“
+    der Spec, mit zwei Abschnitten und als Export nur mit „Umsätze
+    Depot“ (leere Liste): Kupon-Zeile mit WKN,
     Datum aus „ERTRAEGNISGUTSCHRIFT VOM“, ohne dieses Datum der
     Buchungstag, Betrag, Referenz; andere Vorgänge, Kontostand und eine
     Überweisung mit erfundenem Namen und IBAN tauchen in keinem Ergebnis
