@@ -52,6 +52,18 @@ def test_reads_the_fees_of_a_sale_without_their_minus() -> None:
     )
 
 
+def test_reads_the_wkn_from_the_line_of_the_name() -> None:
+    text = _changed(
+        "Welt-ETF                                            A0RPWH", "Welt-ETF  A1JA1R"
+    )
+
+    settlement = parse_settlement(text)
+
+    assert not isinstance(settlement, str)
+    assert settlement.wkn == "A1JA1R"
+    assert settlement.name == "Welt-ETF"
+
+
 def test_reads_lines_from_bottom_to_top_as_pypdf_gives_them() -> None:
     assert parse_settlement(_text(PURCHASE_LINES[::-1])) == PURCHASE
 

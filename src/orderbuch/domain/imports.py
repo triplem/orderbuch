@@ -22,6 +22,7 @@ from orderbuch.domain.validation import (
     check_date,
     check_positive,
     check_quantity,
+    check_wkn,
     validate_security,
 )
 
@@ -130,6 +131,7 @@ def check_settlement(s: Settlement, today: date) -> list[FieldError]:
         costs=f"{s.costs:f}",
         venue=s.venue,
         order_number=s.order_number,
+        wkn=s.wkn,
     )
     result = settlement_from_fields(fields, today)
     return result if isinstance(result, list) else []
@@ -157,5 +159,6 @@ def settlement_from_fields(fields: Mapping[str, str], today: date) -> Settlement
         costs=check_costs(fields.get("costs", ""), out),
         venue=fields.get("venue", "").strip(),
         order_number=fields.get("order_number", "").strip(),
+        wkn=check_wkn(fields.get("wkn", ""), out) or "",
     )
     return out.errors or settlement

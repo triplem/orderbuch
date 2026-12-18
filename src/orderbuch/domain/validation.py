@@ -20,6 +20,7 @@ _ISIN_FORMAT = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 _ISIN_SHAPE = re.compile(r"[A-Z]{2}[A-Z0-9]{10}")
 _DECIMAL = re.compile(r"[+-]?[0-9]+(\.[0-9]+)?")
 _INTEGER = re.compile(r"[+-]?[0-9]+")
+_WKN = re.compile(r"[A-Z0-9]{6}")
 _GERMAN_DATE = re.compile(r"([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{4})")
 
 # Sentinel for a security that is not stored yet; the application replaces it with the new id.
@@ -28,6 +29,7 @@ NEW_SECURITY_ID = 0
 NOT_AN_AMOUNT = "Bitte einen Betrag angeben, etwa 100,00."
 UNKNOWN_SECURITY = "Bitte ein Wertpapier wählen."
 DUPLICATE_ISIN = "Diese ISIN gehört schon zu „{name}“."
+DUPLICATE_WKN = "Diese WKN gehört schon zu „{name}“."
 DIVIDENDS_FIRST = "Zuerst die Dividenden dieses Wertpapiers löschen."
 
 
@@ -140,10 +142,21 @@ def check_date(text: str, today: date, out: Collector) -> date:
     return parsed
 
 
+def check_wkn(text: str, out: Collector) -> str | None:
+    """Read an optional WKN in capitals; None stands for none."""
+    wkn = text.strip().upper()
+    if not wkn:
+        return None
+    if not _WKN.fullmatch(wkn):
+        out.fail("wkn", "Ungültige WKN: sechs Buchstaben oder Ziffern.")
+        return None
+    return wkn
+
+
 def validate_security(
-    name: str, type_text: str, isin: str, security_id: int | None
+    name: str, type_text: str, isin: str, security_id: int | None, wkn: str = ""
 ) -> Security | list[FieldError]:
-    """Check the master data of a security; the ISIN is read in capitals."""
+    """Check the master data of a security; ISIN and WKN are read in capitals."""
     out = Collector()
     name = name.strip()
     if not name:
@@ -155,7 +168,8 @@ def validate_security(
         out.fail("isin", "Ungültige ISIN: zwei Buchstaben, neun Zeichen, eine Prüfziffer.")
     elif not is_valid_isin(isin):
         out.fail("isin", "Ungültige ISIN: Prüfziffer stimmt nicht.")
-    return out.errors or Security(security_id, isin, name, SecurityType(type_text))
+    checked_wkn = check_wkn(wkn, out)
+    return out.errors or Security(security_id, isin, name, SecurityType(type_text), checked_wkn)
 
 
 def _known_security_id(text: str, out: Collector) -> int:

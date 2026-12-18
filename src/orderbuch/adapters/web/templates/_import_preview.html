@@ -38,6 +38,7 @@
     <input type="hidden" name="costs" value="{{ s.costs|plain }}">
     <input type="hidden" name="venue" value="{{ s.venue }}">
     <input type="hidden" name="order_number" value="{{ s.order_number }}">
+    <input type="hidden" name="wkn" value="{{ s.wkn }}">
     {% endfor %}
     <input type="hidden" name="rejected" value="{{ rejected }}">
     <button type="submit" class="btn"{% if rejected == preview.rows|length %} disabled{% endif %}>Übernehmen</button>

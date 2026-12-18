@@ -17,9 +17,12 @@ from orderbuch.domain.model import (
 _SELECT_TRADE = "SELECT id, security_id, kind, date, quantity, price, costs, venue, note FROM trade"
 
 
-def _security(row: tuple[int, str, str, str]) -> Security:
-    id_, isin, name, type_ = row
-    return Security(id_, isin, name, SecurityType(type_))
+_SELECT_SECURITY = "SELECT id, isin, name, type, wkn FROM security"
+
+
+def _security(row: tuple[int, str, str, str, str | None]) -> Security:
+    id_, isin, name, type_, wkn = row
+    return Security(id_, isin, name, SecurityType(type_), wkn)
 
 
 def _trade(row: tuple[int, int, str, str, int, str, str, str | None, str | None]) -> Trade:
@@ -43,35 +46,40 @@ class SqliteSecurityRepository:
 
     def add(self, s: Security) -> Security:
         cursor = self._conn.execute(
-            "INSERT INTO security (isin, name, type) VALUES (?, ?, ?)",
-            (s.isin, s.name, s.type.value),
+            "INSERT INTO security (isin, name, type, wkn) VALUES (?, ?, ?, ?)",
+            (s.isin, s.name, s.type.value, s.wkn),
         )
-        return Security(cursor.lastrowid, s.isin, s.name, s.type)
+        return replace(s, id=cursor.lastrowid)
 
     def get(self, id: int) -> Security | None:
         row = self._conn.execute(
-            "SELECT id, isin, name, type FROM security WHERE id = ?",
+            _SELECT_SECURITY + " WHERE id = ?",
             (id,),
         ).fetchone()
         return _security(row) if row else None
 
     def by_isin(self, isin: str) -> Security | None:
         row = self._conn.execute(
-            "SELECT id, isin, name, type FROM security WHERE isin = ?",
+            _SELECT_SECURITY + " WHERE isin = ?",
             (isin,),
+        ).fetchone()
+        return _security(row) if row else None
+
+    def by_wkn(self, wkn: str) -> Security | None:
+        row = self._conn.execute(
+            _SELECT_SECURITY + " WHERE wkn = ?",
+            (wkn,),
         ).fetchone()
         return _security(row) if row else None
 
     def update(self, s: Security) -> None:
         self._conn.execute(
-            "UPDATE security SET isin = ?, name = ?, type = ? WHERE id = ?",
-            (s.isin, s.name, s.type.value, s.id),
+            "UPDATE security SET isin = ?, name = ?, type = ?, wkn = ? WHERE id = ?",
+            (s.isin, s.name, s.type.value, s.wkn, s.id),
         )
 
     def all(self) -> list[Security]:
-        rows = self._conn.execute(
-            "SELECT id, isin, name, type FROM security ORDER BY name, id"
-        ).fetchall()
+        rows = self._conn.execute(_SELECT_SECURITY + " ORDER BY name, id").fetchall()
         return [_security(row) for row in rows]
 
 
