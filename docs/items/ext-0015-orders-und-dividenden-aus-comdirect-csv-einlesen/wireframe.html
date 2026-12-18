@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0015 · CSV-Import</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:60rem;color:#222}
+h1{font-size:1.4rem}h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+.btn{display:inline-block;padding:.35rem .8rem;border:1px solid #446;border-radius:4px;background:#eef}
+.file{display:inline-block;padding:.35rem .8rem;border:1px solid #999;border-radius:4px;background:#fff}
+.result{border:1px solid #ccc;background:#fafafa;padding:.5rem 1rem;margin:1rem 0}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:.3rem;text-align:right}
+td:nth-child(-n+3),th:nth-child(-n+3),td:last-child,th:last-child{text-align:left}
+.tag{font-size:.75rem;border:1px solid #999;border-radius:3px;padding:0 .3rem}
+.ok{color:#060}.err{color:#a00}.note{color:#555;font-size:.85rem}
+label{display:block;margin:.5rem 0 .15rem}input{padding:.25rem;border:1px solid #999;border-radius:3px}
+</style>
+</head>
+<body>
+
+<h2>Importseite (AC-5)</h2>
+<h1>Import</h1>
+<p>Wertpapierabrechnungen der comdirect (PDF) und ihre CSV-Exporte „Abrechnungen“ und „Umsätze“. Mehrere Dateien auf einmal sind möglich; gespeichert wird erst nach „Übernehmen“.</p>
+<p><span class="file">Dateien auswählen …</span> <span class="note">4 Dateien ausgewählt</span> <span class="btn">Vorschau</span></p>
+
+<h2>Vorschau mit Orders und Dividenden (AC-1 bis AC-5)</h2>
+<div class="result">
+<strong>Vorschau: 3 werden übernommen, 3 abgewiesen, 1 Datei nicht gelesen</strong>
+<table>
+<tr><th>Art</th><th>Wertpapier</th><th>Datum</th><th>Stück</th><th>Kurs</th><th>Kosten / Betrag</th><th>Börse</th><th>Ergebnis</th></tr>
+<tr><td>Kauf</td><td>Welt-ETF <span class="tag">neues Wertpapier</span></td><td>09.06.2021</td><td>87</td><td>112,42 €</td><td>43,49 €</td><td></td><td class="ok">wird übernommen</td></tr>
+<tr><td>Kauf</td><td>Welt-ETF</td><td>12.03.2019</td><td>20</td><td>50,10 €</td><td>5,90 €</td><td>XETRA</td><td class="err">doppelt in der Auswahl</td></tr>
+<tr><td>Dividende</td><td>Welt-ETF</td><td>11.12.2026</td><td></td><td></td><td>1,75 €</td><td></td><td class="ok">wird übernommen</td></tr>
+<tr><td>Dividende</td><td>Beispiel-Aktie</td><td>20.11.2026</td><td></td><td></td><td>0,11 €</td><td></td><td class="ok">wird übernommen</td></tr>
+<tr><td>Dividende</td><td>Beispiel-Aktie</td><td>23.10.2026</td><td></td><td></td><td>0,10 €</td><td></td><td class="err">schon vorhanden</td></tr>
+<tr><td>Dividende</td><td>WKN A0HGV0</td><td>30.09.2026</td><td></td><td></td><td>0,11 €</td><td></td><td class="err">Wertpapier mit WKN A0HGV0 unbekannt</td></tr>
+</table>
+<p class="err">Nicht gelesen:</p>
+<ul class="err"><li>kontoauszug.csv: keine bekannte CSV der comdirect</li></ul>
+<p><span class="btn">Übernehmen</span></p>
+</div>
+
+<h2>Nach „Übernehmen“</h2>
+<div class="result"><strong class="ok">3 übernommen, 3 abgewiesen.</strong> <a href="#">Zur Depotübersicht</a></div>
+
+<h2>Wertpapier ändern mit WKN (AC-6)</h2>
+<h1>Wertpapier ändern</h1>
+<label>Name</label><input value="Welt-ETF">
+<label>ISIN</label><input value="IE00B4L5Y983">
+<label>WKN</label><input value="A0RPWH">
+<label>Typ</label><input value="ETF">
+<p><span class="btn">Speichern</span></p>
+<p class="err">Fehlerfall: Diese WKN gehört schon zu „Beispiel-Aktie“.</p>
+
+</body>
+</html>
