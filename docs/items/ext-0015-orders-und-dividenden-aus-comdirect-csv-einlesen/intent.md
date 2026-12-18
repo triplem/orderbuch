@@ -84,8 +84,9 @@ gehört schon zu „…“.“ ab. Der PDF-Import speichert die WKN der
 Abrechnung bei einem neuen Wertpapier mit.
 
 **AC-7** Given eine Umsätze-CSV mit Kontostand, Überweisungen, Namen und
-IBAN, when ich sie einlese und übernehme, then gelangen nur Datum, WKN
-und Betrag der Kupon-Zeilen ins Orderbuch; keine andere Angabe steht in
+IBAN, when ich sie einlese und übernehme, then gelangen nur Datum, WKN,
+Betrag und die Referenz der Bank („Ref. …“) der Kupon-Zeilen ins
+Orderbuch; keine andere Angabe steht in
 der Datendatei, der Vorschau, einer Meldung oder dem Log, und keine
 Datei wird gespeichert.
 
