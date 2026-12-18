@@ -3,16 +3,20 @@ from sqlite3 import Connection
 
 import pytest
 from conftest import (
+    CSV_PDF_PURCHASE_LINE,
+    CSV_PURCHASE_LINE,
     ORDER_1_FIELDS,
     PURCHASE,
     PURCHASE_LINES,
     TODAY,
     _orderbook,
+    settlements_csv,
 )
 from fastapi.testclient import TestClient
 from pdf_writer import write_pdf
 from test_position import _rows, _text
 
+from orderbuch.adapters.csv.comdirect import ComdirectCsvReader
 from orderbuch.adapters.pdf.comdirect import ComdirectReader
 from orderbuch.adapters.sqlite import SqliteUnitOfWork
 from orderbuch.adapters.web.app import create_app
@@ -20,6 +24,7 @@ from orderbuch.application.orderbook import MAX_FILE_BYTES, MAX_FILES, Orderbook
 
 HX = {"HX-Request": "true"}
 PDF = "application/pdf"
+CSV = "text/csv"
 PURCHASE_ROW = "Kauf Welt-ETF neues Wertpapier 12.03.2019 20 50,10 € 5,90 € XETRA wird übernommen"
 
 # Invented personal data as a settlement prints it above and beside the order (AC-8).
@@ -73,7 +78,7 @@ def test_depot_links_to_the_import(import_client: TestClient, bought: bool) -> N
     assert re.search(r'<a[^>]*href="/import"[^>]*>Import</a>', page)
 
 
-def test_the_empty_import_page_offers_several_pdfs(import_client: TestClient) -> None:
+def test_the_empty_import_page_offers_several_pdfs_and_csvs(import_client: TestClient) -> None:
     response = import_client.get("/import")
 
     assert response.status_code == 200
@@ -82,7 +87,7 @@ def test_the_empty_import_page_offers_several_pdfs(import_client: TestClient) ->
     assert file_input is not None
     assert 'name="files"' in file_input.group(0)
     assert "multiple" in file_input.group(0)
-    assert 'accept=".pdf,application/pdf"' in file_input.group(0)
+    assert 'accept=".pdf,.csv"' in file_input.group(0)
     assert 'hx-post="/import/preview"' in page
     assert 'hx-encoding="multipart/form-data"' in page
     assert 'hx-target="#import-result"' in page
@@ -279,7 +284,8 @@ def test_without_a_reader_the_routes_answer_409(client: TestClient) -> None:
 
 @pytest.fixture
 def pdf_client(connection: Connection) -> TestClient:
-    orderbook = _orderbook(connection, TODAY, settlement_reader=ComdirectReader())
+    readers = [ComdirectReader(), ComdirectCsvReader()]
+    orderbook = _orderbook(connection, TODAY, import_readers=readers)
     return TestClient(create_app(orderbook), follow_redirects=False)
 
 
@@ -338,3 +344,57 @@ def test_take_stores_the_others_and_counts_the_order_after_today_as_rejected(
         assert security.id is not None
         [trade] = uow.trades.for_security(security.id)
     assert trade.date == PURCHASE.date
+
+
+# The row of AC-1 of ext-0015: the CSV names no venue.
+CSV_PURCHASE_ROW = "Kauf Welt-ETF neues Wertpapier 09.06.2021 87 112,42 € 43,49 € wird übernommen"
+
+
+def _csv(name: str, text: str) -> tuple[str, tuple[str, bytes, str]]:
+    return ("files", (name, text.encode(), CSV))
+
+
+def test_a_csv_goes_from_the_preview_to_the_stored_order(
+    pdf_client: TestClient, connection: Connection
+) -> None:
+    files = [_csv("Abrechnungen.csv", settlements_csv(CSV_PURCHASE_LINE))]
+    preview = pdf_client.post("/import/preview", files=files, headers=HX).text
+    assert _rows(preview)[1:] == [CSV_PURCHASE_ROW]
+    assert re.search(r'<td>43,49 €</td><td></td><td class="pos">wird übernommen', preview)
+
+    result = pdf_client.post("/import", data=_hidden(preview), headers=HX).text
+
+    assert _summary(result) == "1 Order übernommen, 0 abgewiesen."
+    with SqliteUnitOfWork(connection) as uow:
+        [security] = uow.securities.all()
+        assert security.id is not None
+        [trade] = uow.trades.for_security(security.id)
+    assert (security.name, security.isin, security.wkn, security.type.value) == (
+        "Welt-ETF",
+        "IE00B4L5Y983",
+        "A0RPWH",
+        "ETF",
+    )
+    assert (trade.quantity, trade.venue, trade.note) == (87, None, "Ordernummer 0000226782881")
+
+
+def test_an_order_from_a_pdf_and_from_a_csv_is_twice_in_the_selection(
+    pdf_client: TestClient,
+) -> None:
+    files = [
+        ("files", ("Abrechnung.pdf", write_pdf(PURCHASE_LINES), PDF)),
+        _csv("Abrechnungen.csv", settlements_csv(CSV_PDF_PURCHASE_LINE)),
+    ]
+    preview = pdf_client.post("/import/preview", files=files, headers=HX).text
+
+    assert _rows(preview)[1:] == [
+        PURCHASE_ROW,
+        "Kauf Welt-ETF neues Wertpapier 12.03.2019 20 50,10 € 5,90 € doppelt in der Auswahl",
+    ]
+
+
+def test_a_csv_of_another_kind_is_not_read(pdf_client: TestClient) -> None:
+    files = [_csv("Kontoauszug.csv", "Datum;Betrag\n01.12.2026;1,00\n")]
+    preview = pdf_client.post("/import/preview", files=files, headers=HX).text
+
+    assert _unread(preview) == ["Kontoauszug.csv: keine bekannte CSV der comdirect"]

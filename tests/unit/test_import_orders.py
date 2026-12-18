@@ -5,12 +5,16 @@ from sqlite3 import Connection
 
 from conftest import (
     NOT_A_SETTLEMENT,
+    NOT_IN_EUR,
     PURCHASE,
     SALE,
     SALE_30,
+    SETTLEMENT_FILES,
+    TODAY,
     UNREADABLE,
-    FakeSettlementReader,
+    FakeImportReader,
     FormFactory,
+    _orderbook,
     upload,
 )
 
@@ -86,12 +90,73 @@ def test_preview_classifies_the_files_and_stores_nothing(
 
 
 def test_preview_does_not_read_a_file_over_the_limit(
-    import_orderbook: Orderbook, settlement_reader: FakeSettlementReader
+    import_orderbook: Orderbook, import_reader: FakeImportReader
 ) -> None:
     preview = import_orderbook.preview_import([("gross.pdf", b"x" * (MAX_FILE_BYTES + 1))])
 
     assert preview == ImportPreview(rows=[], unread=[Unread("gross.pdf", "Datei zu groß")])
-    assert settlement_reader.reads == 0
+    assert import_reader.reads == 0
+
+
+# The purchase of the PDF as the CSV "Abrechnungen" lists it: no venue, another order number.
+CSV_PURCHASE = replace(PURCHASE, venue="", order_number="0000123456789")
+CSV_FILES = {
+    "abrechnungen.csv": [CSV_PURCHASE, f"Zeile 3: {NOT_IN_EUR}", SALE],
+    "fremd.csv": "keine bekannte CSV der comdirect",
+}
+
+
+def test_with_two_readers_the_preview_takes_the_first_that_reads_a_file(
+    connection: Connection,
+) -> None:
+    pdf = FakeImportReader({"kauf.pdf": PURCHASE})
+    csv = FakeImportReader(CSV_FILES)
+    orderbook = _orderbook(connection, TODAY, import_readers=[pdf, csv])
+
+    preview = orderbook.preview_import(upload("abrechnungen.csv", "kauf.pdf", "fremd.csv"))
+
+    assert [r.settlement for r in preview.rows] == [CSV_PURCHASE, SALE, PURCHASE]
+    assert preview.unread == [
+        Unread("abrechnungen.csv", f"Zeile 3: {NOT_IN_EUR}"),
+        Unread("fremd.csv", "keine bekannte CSV der comdirect"),
+    ]
+    assert (pdf.reads, csv.reads) == (3, 2)
+
+
+def test_a_reader_after_the_one_that_reads_a_file_does_not_see_it(
+    connection: Connection,
+) -> None:
+    first = FakeImportReader({"kauf.pdf": PURCHASE})
+    second = FakeImportReader({"kauf.pdf": SALE})
+    orderbook = _orderbook(connection, TODAY, import_readers=[first, second])
+
+    preview = orderbook.preview_import(upload("kauf.pdf"))
+
+    assert [r.settlement for r in preview.rows] == [PURCHASE]
+    assert second.reads == 0
+
+
+def test_a_file_no_reader_reads_is_not_read(connection: Connection) -> None:
+    orderbook = _orderbook(connection, TODAY, import_readers=[FakeImportReader({})])
+
+    preview = orderbook.preview_import(upload("bild.png"))
+
+    assert preview == ImportPreview(rows=[], unread=[Unread("bild.png", "keine bekannte Dateiart")])
+
+
+def test_an_order_from_a_pdf_and_the_same_from_a_csv_are_twice_in_the_selection(
+    connection: Connection,
+) -> None:
+    readers = [FakeImportReader(SETTLEMENT_FILES), FakeImportReader(CSV_FILES)]
+    orderbook = _orderbook(connection, TODAY, import_readers=readers)
+
+    preview = orderbook.preview_import(upload("kauf.pdf", "abrechnungen.csv"))
+
+    assert [(r.settlement, r.status) for r in preview.rows] == [
+        (PURCHASE, ImportStatus.TAKEN),
+        (CSV_PURCHASE, ImportStatus.TWICE),
+        (SALE, ImportStatus.TAKEN),
+    ]
 
 
 def test_preview_knows_stored_orders(

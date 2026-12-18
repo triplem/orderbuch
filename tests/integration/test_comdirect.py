@@ -5,7 +5,7 @@ from conftest import PURCHASE, PURCHASE_LINES
 from pdf_writer import write_pdf
 
 from orderbuch.adapters.pdf.comdirect import ComdirectReader
-from orderbuch.domain.ports import SettlementReader
+from orderbuch.domain.ports import ImportReader
 
 UNREADABLE = "keine lesbare PDF"
 
@@ -19,16 +19,20 @@ PERSONAL = [
 ]
 
 
-def _reader() -> SettlementReader:
+def _reader() -> ImportReader:
     return ComdirectReader()
 
 
 def test_reads_a_settlement_from_a_pdf() -> None:
-    assert _reader().read(write_pdf(PURCHASE_LINES)) == PURCHASE
+    assert _reader().read(write_pdf(PURCHASE_LINES)) == [PURCHASE]
 
 
-def test_bytes_without_a_pdf_are_unreadable() -> None:
-    assert _reader().read(b"Ordernummer : 000123456789-001") == UNREADABLE
+def test_bytes_without_a_pdf_are_not_for_this_reader() -> None:
+    assert _reader().read(b"Ordernummer : 000123456789-001") is None
+
+
+def test_bytes_with_the_mark_of_a_pdf_but_no_pdf_are_unreadable() -> None:
+    assert _reader().read(b"%PDF-1.4 Ordernummer : 000123456789-001") == UNREADABLE
 
 
 def test_a_truncated_pdf_is_unreadable() -> None:
@@ -50,7 +54,7 @@ def test_personal_data_stays_out_of_the_settlement() -> None:
         *PURCHASE_LINES[3:],
     ]
     settlement = _reader().read(write_pdf(lines))
-    assert settlement == PURCHASE
+    assert settlement == [PURCHASE]
     assert not [item for item in PERSONAL if item in repr(settlement)]
 
 
@@ -61,7 +65,7 @@ def test_warnings_of_pypdf_stay_out_of_the_log(caplog: pytest.LogCaptureFixture)
     with caplog.at_level(logging.DEBUG):
         settlement = _reader().read(data)
 
-    assert settlement == PURCHASE
+    assert settlement == [PURCHASE]
     assert [
         r for r in caplog.records if r.name.startswith("pypdf") and r.levelno < logging.ERROR
     ] == []

@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlite3 import Connection
 
 import pytest
-from conftest import FUTURE, PURCHASE, SALE, TODAY, FakeSettlementReader, _orderbook, upload
+from conftest import FUTURE, PURCHASE, SALE, TODAY, FakeImportReader, _orderbook, upload
 
 from orderbuch.domain.imports import check_settlement
 from orderbuch.domain.model import ImportRow, ImportStatus, Settlement
@@ -23,7 +23,7 @@ NEGATIVE = replace(PURCHASE, costs=Decimal("-1.00"))
 
 def _rows(connection: Connection, *settlements: Settlement) -> list[ImportRow]:
     files = {f"{number}.pdf": s for number, s in enumerate(settlements)}
-    orderbook = _orderbook(connection, TODAY, settlement_reader=FakeSettlementReader(files))
+    orderbook = _orderbook(connection, TODAY, import_readers=[FakeImportReader(files)])
     return orderbook.preview_import(upload(*files)).rows
 
 
