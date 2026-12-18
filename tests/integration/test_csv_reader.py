@@ -1,10 +1,21 @@
 """The reader of the CSV exports of the comdirect tells its files by their content (ext-0015)."""
 
+from datetime import date
+from decimal import Decimal
+
 import pytest
-from conftest import CSV_PURCHASE, CSV_PURCHASE_LINE, settlements_csv
+from conftest import (
+    CSV_PURCHASE,
+    CSV_PURCHASE_LINE,
+    KUPON_LINE,
+    credits_csv,
+    depot_csv,
+    settlements_csv,
+)
 from pdf_writer import write_pdf
 
 from orderbuch.adapters.csv.comdirect import ComdirectCsvReader
+from orderbuch.domain.model import DividendCredit
 from orderbuch.domain.ports import ImportReader
 
 UNKNOWN_CSV = "keine bekannte CSV der comdirect"
@@ -50,3 +61,15 @@ def test_the_rows_it_cannot_take_come_with_the_others() -> None:
         "Zeile 2: Kurs nicht in EUR",
         CSV_PURCHASE,
     ]
+
+
+def test_reads_the_dividends_of_the_export_umsaetze_in_latin_1() -> None:
+    data = credits_csv(KUPON_LINE).encode("latin-1")
+
+    assert _reader().read(data) == [
+        DividendCredit("A0RPWH", date(2026, 12, 11), Decimal("1.75"), "7Q2X41AB9K0LMN3P/4")
+    ]
+
+
+def test_an_export_umsaetze_of_the_depot_only_is_known_and_holds_nothing() -> None:
+    assert _reader().read(depot_csv().encode("latin-1")) == []

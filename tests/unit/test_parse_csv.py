@@ -1,13 +1,21 @@
-"""The export "Abrechnungen" of the comdirect, read from invented rows in its layout (ext-0015)."""
+"""The exports "Abrechnungen" and "Umsätze" of the comdirect, read from invented rows in their
+layout (ext-0015)."""
 
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
-from conftest import CSV_PURCHASE, CSV_PURCHASE_LINE, settlements_csv
+from conftest import (
+    CSV_PURCHASE,
+    CSV_PURCHASE_LINE,
+    KUPON_LINE,
+    credits_csv,
+    depot_csv,
+    settlements_csv,
+)
 
-from orderbuch.adapters.csv.comdirect import parse_settlements
-from orderbuch.domain.model import TradeKind
+from orderbuch.adapters.csv.comdirect import parse_credits, parse_settlements
+from orderbuch.domain.model import DividendCredit, TradeKind
 
 # A sale of US numbers above a thousand, with fees of several kinds; a sale adds to the account.
 SALE_LINE = (
@@ -112,3 +120,66 @@ def test_empty_lines_are_left_out_and_the_numbers_stay_those_of_the_file() -> No
 
 def test_a_file_with_the_header_only_holds_no_order() -> None:
     assert parse_settlements(settlements_csv()) == []
+
+
+# The coupon of the spec: the day of the credit, the WKN before the currency, the net amount.
+KUPON = DividendCredit(
+    wkn="A0RPWH", date=date(2026, 12, 11), amount=Decimal("1.75"), reference="7Q2X41AB9K0LMN3P/4"
+)
+# A coupon of a share with a WKN of digits, without the day of the credit and without reference.
+SHARE_LINE = (
+    '"20.11.2026";"20.11.2026";"Kupon";" Buchungstext: DIVIDENDENGUTSCHRIFT DEPOTBESTAND: 3,000 '
+    'BEISPIEL AG 716460 EUR 0,04 Abr.Betrag Brutto 0,12 EUR";"1.100,11";'
+)
+SHARE = DividendCredit(
+    wkn="716460", date=date(2026, 11, 20), amount=Decimal("1100.11"), reference=""
+)
+# Invented personal data as the account section of the export shows it (AC-7).
+NAME = "Erika Mustermann"
+IBAN = "DE02120300000000202051"
+TRANSFER_LINE = (
+    f'"02.12.2026";"02.12.2026";"Übertrag / Überweisung";" Auftraggeber: {NAME} '
+    f'Buchungstext: Sparrate Ref. 5K3M88ZZ1A0B2C3D/1 IBAN {IBAN}";"250,00";'
+)
+FEE_LINE = '"01.12.2026";"01.12.2026";"Depotentgelt";" Buchungstext: Depotentgelt";"-1,00";'
+
+
+def test_reads_the_coupon_of_the_spec() -> None:
+    assert parse_credits(credits_csv(KUPON_LINE)) == [KUPON]
+
+
+def test_without_the_day_of_the_credit_the_booking_day_counts() -> None:
+    assert parse_credits(credits_csv(SHARE_LINE, KUPON_LINE)) == [SHARE, KUPON]
+
+
+def test_other_rows_sections_and_balances_leave_nothing_behind() -> None:
+    text = credits_csv(FEE_LINE, TRANSFER_LINE, KUPON_LINE)
+
+    result = parse_credits(text)
+
+    assert result == [KUPON]
+    leaks = [p for p in (NAME, IBAN, "65,97", "64,22", "250,00", "Sparrate") if p in repr(result)]
+    assert leaks == []
+
+
+def test_an_export_of_the_depot_only_holds_no_dividend() -> None:
+    assert parse_credits(depot_csv()) == []
+
+
+def test_an_account_without_rows_holds_no_dividend() -> None:
+    assert parse_credits(credits_csv(depot=False)) == []
+
+
+def test_a_coupon_without_wkn_is_named_by_line_without_its_content() -> None:
+    no_wkn = KUPON_LINE.replace("A0RPWH USD", "USD")
+    broken_day = KUPON_LINE.replace("VOM 11.12.26", "VOM 31.02.26")
+    broken_amount = KUPON_LINE.replace('"1,75"', '"1x75"')
+    cut_off = KUPON_LINE[: KUPON_LINE.index('"1,75"')]
+    short_day = KUPON_LINE.replace("VOM 11.12.26", "VOM 1.12.26")
+    no_number = KUPON_LINE.replace('"1,75"', '"NaN"')
+    broken_booking_day = SHARE_LINE.replace('"20.11.2026";"20.11', '"20.11.26";"20.11')
+    lines = (no_wkn, broken_day, broken_amount, cut_off, short_day, no_number, broken_booking_day)
+
+    result = parse_credits(credits_csv(lines[0], TRANSFER_LINE, *lines[1:]))
+
+    assert result == [f"Zeile {n}: keine Dividende erkennbar" for n in (6, *range(8, 14))]

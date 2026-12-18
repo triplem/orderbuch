@@ -11,7 +11,15 @@ from fastapi.testclient import TestClient
 from orderbuch.adapters.sqlite import SqliteUnitOfWork, open_database
 from orderbuch.adapters.web.app import create_app
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import Listing, PurchaseForm, SaleForm, Settlement, TradeKind
+from orderbuch.domain.model import (
+    DividendCredit,
+    ImportItem,
+    Listing,
+    PurchaseForm,
+    SaleForm,
+    Settlement,
+    TradeKind,
+)
 from orderbuch.domain.ports import ImportReader, PriceSourceError
 
 TODAY = date(2026, 12, 8)
@@ -235,8 +243,13 @@ NOT_IN_EUR = "Kurs nicht in EUR"
 FRACTIONS = "Bruchstücke werden nicht unterstützt"
 UNREADABLE = "keine lesbare PDF"
 
+# An invented coupon of AC-2 of ext-0015 for the WKN of PURCHASE, before TODAY.
+KUPON = DividendCredit(
+    wkn="A0RPWH", date=date(2026, 12, 4), amount=Decimal("1.75"), reference="7Q2X41AB9K0LMN3P/4"
+)
+
 # A file as a reader gives it: one settlement, several entries of a CSV, or a reason.
-type ReadFile = Settlement | list[Settlement | str] | str
+type ReadFile = Settlement | list[ImportItem | str] | str
 
 # What the fake reader finds in a file; each test file holds its own name as its content.
 SETTLEMENT_FILES: dict[str, ReadFile] = {
@@ -248,6 +261,7 @@ SETTLEMENT_FILES: dict[str, ReadFile] = {
     "Kauf_USA.pdf": NOT_IN_EUR,
     "sparplan.pdf": FRACTIONS,
     "scan.pdf": UNREADABLE,
+    "umsaetze.csv": [KUPON],
 }
 
 
@@ -261,7 +275,7 @@ class FakeImportReader:
         self.files = files
         self.reads = 0
 
-    def read(self, data: bytes) -> list[Settlement | str] | str | None:
+    def read(self, data: bytes) -> list[ImportItem | str] | str | None:
         self.reads += 1
         found = self.files.get(data.decode())
         return [found] if isinstance(found, Settlement) else found
@@ -325,3 +339,47 @@ CSV_PDF_PURCHASE_LINE = (
 def settlements_csv(*lines: str) -> str:
     """An export "Abrechnungen" with the given rows, as the comdirect writes it: LF, no BOM."""
     return "".join(f"{line}\n" for line in (SETTLEMENTS_HEADER, *lines))
+
+
+# The header of the section "Umsätze Verrechnungskonto" of the CSV export "Umsätze" of the
+# comdirect, character for character as in the section "Dateiformate" of the spec of ext-0015.
+CREDITS_HEADER = '"Buchungstag";"Wertstellung (Valuta)";"Vorgang";"Buchungstext";"Umsatz in EUR";'
+# The coupon row of the spec, invented in the layout of the export.
+KUPON_LINE = (
+    '"14.12.2026";"15.12.2026";"Kupon";" Buchungstext: ERTRAEGNISGUTSCHRIFT VOM 11.12.26 '
+    "DEPOTBESTAND: 100,000 WELT-ETF DLA A0RPWH USD 0,018 Abr.Betrag Brutto 2,15 EUR "
+    'Steuerabzug 0,40- EUR Ref. 7Q2X41AB9K0LMN3P/4";"1,75";'
+)
+# The section "Umsätze Depot", which the orderbook does not read.
+DEPOT_SECTION = [
+    '"Umsätze Depot";"Zeitraum: 180 Tage";',
+    "",
+    '"Buchungstag";"Geschäftstag";"Stück / Nom.";"Bezeichnung";"WKN";"Währung";'
+    '"Ausführungskurs";"Umsatz in EUR";',
+    '"10.11.2026";"07.11.2026";"10";"WELT-ETF DLA";"A0RPWH";"EUR";"98,10";"-981,00";',
+]
+
+
+def credits_csv(*rows: str, depot: bool = True) -> str:
+    """An export "Umsätze" with the given rows on the account, as the comdirect writes it: CRLF.
+
+    The lines before the rows are 1 to 5, so the first row is line 6.
+    """
+    lines = [
+        ";",
+        '"Umsätze Verrechnungskonto";"Zeitraum: 180 Tage";',
+        '"Neuer Kontostand";"65,97 EUR";',
+        "",
+        CREDITS_HEADER,
+        *rows,
+        "",
+        '"Alter Kontostand";"64,22 EUR";',
+        "",
+        *(DEPOT_SECTION if depot else []),
+    ]
+    return "".join(f"{line}\r\n" for line in lines)
+
+
+def depot_csv() -> str:
+    """An export "Umsätze" with the section of the depot only."""
+    return "".join(f"{line}\r\n" for line in ["", *DEPOT_SECTION])
