@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
 from orderbuch.domain.history import HistoryPoint, SecurityData, depot_history
-from orderbuch.domain.imports import check_settlement, classify, settlement_from_fields
+from orderbuch.domain.imports import check_settlement, classify, item_from_fields
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
@@ -451,7 +451,7 @@ class Orderbook:
         settlements: list[Settlement] = []
         errors: list[FieldError] = []
         for number, fields in enumerate(rows, start=1):
-            result = settlement_from_fields(fields, today)
+            result = item_from_fields(fields, today)
             if isinstance(result, list):
                 errors.extend(FieldError(e.field, f"Zeile {number}: {e.message}") for e in result)
             else:
@@ -459,9 +459,7 @@ class Orderbook:
         if errors:
             return errors
         with self._uow_factory() as uow:
-            taken = [
-                r.settlement for r in _classify(uow, settlements) if r.status is ImportStatus.TAKEN
-            ]
+            taken = [r.item for r in _classify(uow, settlements) if r.status is ImportStatus.TAKEN]
             # Purchases first on a day, as the preview played them to cover the sales.
             for s in sorted(taken, key=lambda s: (s.date, s.kind is TradeKind.SELL)):
                 _store(uow, s)

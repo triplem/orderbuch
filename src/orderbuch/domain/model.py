@@ -156,9 +156,9 @@ class ImportStatus(StrEnum):
 
 @dataclass(frozen=True)
 class ImportRow:
-    """A settlement of the selection; detail says why an uncovered sale is not covered."""
+    """An entry of the selection; detail says why an uncovered sale is not covered."""
 
-    settlement: Settlement
+    item: ImportItem
     status: ImportStatus
     new_security: bool
     detail: str | None

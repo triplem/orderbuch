@@ -17,7 +17,7 @@
   {% if preview.rows %}
   <table>
     <tr><th>Art</th><th>Wertpapier</th><th>Geschäftstag</th><th>Stück</th><th>Kurs</th><th>Kosten</th><th>Börse</th><th>Ergebnis</th></tr>
-    {% for row in preview.rows %}{% set s = row.settlement %}
+    {% for row in preview.rows %}{% set s = row.item %}
     <tr><td>{{ "Kauf" if s.kind.name == "BUY" else "Verkauf" }}</td><td>{{ s.name }}{% if row.new_security %} <span class="tag">neues Wertpapier</span>{% endif %}</td><td>{{ s.date|german_date }}</td><td>{{ s.quantity }}</td><td>{{ s.price|eur }} €</td><td>{{ s.costs|eur }} €</td><td>{{ s.venue }}</td><td class="{{ 'pos' if row.status.name == 'TAKEN' else 'neg' }}">{{ row.status }}{% if row.detail %}: {{ row.detail }}{% endif %}</td></tr>
     {% endfor %}
   </table>
@@ -28,7 +28,7 @@
   {% endif %}
   {# Only the orders to take travel on, as the fields of the order; nothing else of a file. #}
   <form method="post" action="/import" hx-post="/import" hx-target="#import-result" hx-swap="outerHTML">
-    {% for row in preview.rows if row.status.name == "TAKEN" %}{% set s = row.settlement %}
+    {% for row in preview.rows if row.status.name == "TAKEN" %}{% set s = row.item %}
     <input type="hidden" name="kind" value="{{ s.kind.value }}">
     <input type="hidden" name="isin" value="{{ s.isin }}">
     <input type="hidden" name="name" value="{{ s.name }}">

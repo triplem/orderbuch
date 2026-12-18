@@ -133,11 +133,11 @@ def check_settlement(s: Settlement, today: date) -> list[FieldError]:
         order_number=s.order_number,
         wkn=s.wkn,
     )
-    result = settlement_from_fields(fields, today)
+    result = item_from_fields(fields, today)
     return result if isinstance(result, list) else []
 
 
-def settlement_from_fields(fields: Mapping[str, str], today: date) -> Settlement | list[FieldError]:
+def item_from_fields(fields: Mapping[str, str], today: date) -> Settlement | list[FieldError]:
     """Read a row of the hidden fields of the preview; they are input and checked like a form."""
     out = Collector()
     kind = fields.get("kind", "")
