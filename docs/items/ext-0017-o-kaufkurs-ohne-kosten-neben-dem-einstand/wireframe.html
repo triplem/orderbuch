@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0017 · Ø-Kaufkurs</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:64rem;color:#222;background:#fff}
+h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem 1.5rem;margin:.75rem 0 1rem}
+.facts div span{display:block;color:#777;font-size:.75rem}
+.new{outline:2px solid #1a4fa0;outline-offset:2px}
+.neg{color:#b3261e}.pos{color:#1b7a2b}.note{color:#666;font-size:.85rem}
+.tag{font-size:.75rem;border:1px solid #999;border-radius:3px;padding:0 .3rem;color:#555}
+.chart{height:12rem;border:1px solid #e3e3e3;position:relative;margin-top:.5rem}
+.chart .legend{position:absolute;top:.3rem;left:0;right:0;text-align:center;font-size:.75rem}
+.chart .h{position:absolute;left:6%;right:4%;font-size:.7rem;text-align:right}
+.chart .buy{top:62%;border-top:2px dashed #666}
+.chart .cost{top:22%;border-top:2px dotted #222}
+.chart .kurs{position:absolute;left:6%;right:4%;top:45%;border-top:2px solid #1a4fa0}
+.chart .mark{position:absolute;left:15%;top:59%;width:.6rem;height:.6rem;border-radius:50%;background:#1b7a2b}
+.chart .tip{position:absolute;right:8%;top:28%;border:1px solid #ccc;background:#fff;padding:.2rem .5rem;font-size:.75rem}
+</style>
+</head>
+<body>
+
+<h2>Positionsseite, offene Position (AC-1, AC-3)</h2>
+<h1>Welt-ETF</h1>
+<div class="facts">
+  <div><span>Stück</span>1</div>
+  <div class="new"><span>Ø-Kaufkurs</span>16,40 €</div>
+  <div><span>Ø-Einstandskurs</span>28,80 €</div>
+  <div><span>Aktueller Kurs</span>19,42 € · 18.12.2026 · <span class="tag">abgerufen</span></div>
+  <div><span>Einstand</span>28,80 €</div>
+  <div><span>Marktwert</span>19,42 €</div>
+  <div><span>Unrealisierter Gewinn</span><b class="neg">−9,38 € · −32,57 %</b></div>
+</div>
+<p class="note">Neu ist die markierte Kennzahl. Sie steht vor „Ø-Einstandskurs“, die übrigen Kennzahlen bleiben, wie sie sind.</p>
+
+<h3>Kursverlauf</h3>
+<div class="chart">
+  <div class="legend">— Kurs · ● Kauf · ● Verkauf · - - Ø-Kaufkurs · ··· Ø-Einstandskurs</div>
+  <div class="h cost">Ø-Einstandskurs 28,80 €</div>
+  <div class="kurs"></div>
+  <div class="h buy">Ø-Kaufkurs 16,40 €</div>
+  <div class="mark"></div>
+  <div class="tip">Ø-Einstandskurs: 28,80 €</div>
+</div>
+<p class="note">Beide Linien reichen über die ganze Breite. Ø-Kaufkurs ist gestrichelt in gedämpfter Farbe, Ø-Einstandskurs gepunktet in Textfarbe. Im dunklen Theme gelten die dunklen Farben.</p>
+
+<h2>Geschlossene Position (AC-4)</h2>
+<div class="facts">
+  <div><span>Stück</span>0</div>
+  <div class="new"><span>Ø-Kaufkurs</span>– €</div>
+  <div><span>Ø-Einstandskurs</span>– €</div>
+</div>
+<p class="note">Das Kursdiagramm zeigt Kurs und Marken, aber keine der beiden Linien.</p>
+
+</body>
+</html>
