@@ -197,11 +197,8 @@ def value_position(
     realized = sum((sale.gain for sale in sales), Decimal(0))
     quantity = sum(lot.open for lot in allocation.lots)
     open_lots = [lot for lot in allocation.lots if lot.open]
-    avg_price = (
-        sum((lot.open * lot.purchase.price for lot in open_lots), Decimal(0)) / quantity
-        if quantity
-        else None
-    )
+    open_price = sum((lot.open * lot.purchase.price for lot in open_lots), Decimal(0))
+    avg_price = open_price / quantity if quantity else None
     cost = sum((o.cost for o in orders), Decimal(0))
     market = quantity * point.price if quantity else None
     gain = market - cost if market is not None else Decimal(0)
