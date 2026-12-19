@@ -81,6 +81,9 @@ class PriceSourceError(Exception):
 class PriceSource(Protocol):
     def search(self, isin: str) -> list[Listing]: ...
     def history(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]: ...
+    def splits(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]:
+        """Each split since the day, with the factor of the prices before it."""
+        ...
 
 
 class ImportReader(Protocol):

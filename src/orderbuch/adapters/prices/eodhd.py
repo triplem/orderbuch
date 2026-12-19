@@ -40,6 +40,11 @@ class EodhdPriceSource:
         answer = self._get(f"eod/{ticker}", {"from": since.isoformat()})
         return _parse(answer, _close)
 
+    def splits(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]:
+        ticker = quote(f"{code}.{exchange}", safe="")
+        answer = self._get(f"splits/{ticker}", {"from": since.isoformat()})
+        return _parse(answer, _split)
+
     def _get(self, path: str, params: dict[str, str]) -> object:
         # The URL holds the key, so it lives only in this frame; every error is raised
         # outside the except blocks, so no chained urllib error carries it (ADR-0008).
@@ -85,6 +90,14 @@ def _listing(entry: Any) -> Listing:
 
 def _close(entry: Any) -> tuple[date, Decimal]:
     return date.fromisoformat(entry["date"]), _decimal(entry["close"])
+
+
+def _split(entry: Any) -> tuple[date, Decimal]:
+    # EODHD gives new shares over old ones; the prices before the split take old over new.
+    new, old = (_decimal(part) for part in _text(entry["split"]).split("/"))
+    if new <= 0 or old <= 0:
+        raise ValueError(entry)
+    return date.fromisoformat(entry["date"]), old / new
 
 
 def _text(value: object) -> str:

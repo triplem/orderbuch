@@ -22,7 +22,7 @@ from conftest import (
 
 from orderbuch.adapters.sqlite import SqliteUnitOfWork
 from orderbuch.application.orderbook import Orderbook
-from orderbuch.domain.model import PriceOrigin, PricePoint
+from orderbuch.domain.model import FetchedPrice, ManualPrice, PriceOrigin, PricePoint
 from orderbuch.domain.valuation import choose_listing
 
 WELT_PARIS = replace(WELT_XETRA, code="IWDA", exchange="PA", close=Decimal("98.50"))
@@ -231,3 +231,123 @@ def test_an_error_at_the_first_security_names_every_one_missing(
 
     assert report.results == []
     assert [s.name for s in report.missing] == ["Beispiel-Aktie", "Welt-ETF"]
+
+
+# The invented example of AC-1 of ext-0019: a split 25:1 between Friday and Monday.
+SPLIT_DAY = date(2026, 2, 23)
+SPLIT_LISTING = replace(WELT_XETRA, close=Decimal("10.50"))
+UNADJUSTED = [
+    (date(2026, 1, 2), Decimal("250.00")),
+    (date(2026, 2, 20), Decimal("258.00")),
+    (SPLIT_DAY, Decimal("10.31")),
+]
+ADJUSTED = [
+    (date(2026, 1, 2), Decimal("10.00")),
+    (date(2026, 2, 20), Decimal("10.32")),
+    (SPLIT_DAY, Decimal("10.31")),
+    (CLOSE_DAY, Decimal("10.50")),
+]
+
+
+def _store_fetched(
+    connection: Connection, security_id: int, prices: list[tuple[date, Decimal]]
+) -> None:
+    with SqliteUnitOfWork(connection) as uow:
+        uow.prices.upsert_fetched([FetchedPrice(security_id, d, p) for d, p in prices])
+
+
+def _manual(connection: Connection, security_id: int) -> list[ManualPrice]:
+    with SqliteUnitOfWork(connection) as uow:
+        return uow.prices.for_security(security_id)
+
+
+def _split_orderbook(
+    connection: Connection, purchase_form: FormFactory
+) -> tuple[Orderbook, FakePriceSource, int]:
+    """An orderbook whose security holds the unadjusted prices of AC-1 from earlier fetches."""
+    source = FakePriceSource(
+        {WELT_ISIN: [SPLIT_LISTING]},
+        splits={("EUNL", "XETRA"): [(SPLIT_DAY, Decimal(1) / Decimal(25))]},
+    )
+    orderbook = _orderbook(connection, FETCH_DAY, source)
+    security_id = _buy(orderbook, purchase_form, date="2026-01-05", price="251,00")
+    _store_fetched(connection, security_id, UNADJUSTED)
+    return orderbook, source, security_id
+
+
+def test_a_confirmed_split_adjusts_the_fetched_prices_before_it(
+    connection: Connection, purchase_form: FormFactory
+) -> None:
+    orderbook, source, security_id = _split_orderbook(connection, purchase_form)
+    assert orderbook.record_price(security_id, "2026-02-19", "257,00") == []
+
+    report = orderbook.fetch_prices()
+
+    assert source.split_calls == [("EUNL", "XETRA", date(2026, 2, 20))]
+    assert source.histories == []
+    assert report.results[0].price == PricePoint(CLOSE_DAY, Decimal("10.50"), PriceOrigin.FETCHED)
+    assert _fetched(connection, security_id) == ADJUSTED
+    assert _manual(connection, security_id) == [
+        ManualPrice(security_id, date(2026, 2, 19), Decimal("257.00"))
+    ]
+    with SqliteUnitOfWork(connection) as uow:
+        assert [t.price for t in uow.trades.for_security(security_id)] == [Decimal("251.00")]
+
+
+def test_adjusted_prices_ask_for_no_splits_at_the_next_fetch(
+    connection: Connection, purchase_form: FormFactory
+) -> None:
+    orderbook, source, security_id = _split_orderbook(connection, purchase_form)
+    orderbook.fetch_prices()
+
+    orderbook.fetch_prices()
+
+    assert len(source.split_calls) == 1
+    assert source.searches == [WELT_ISIN, WELT_ISIN]
+    assert _fetched(connection, security_id) == ADJUSTED
+
+
+def test_prices_without_a_jump_ask_for_no_splits(
+    fetch_orderbook: Orderbook,
+    price_source: FakePriceSource,
+    connection: Connection,
+    purchase_form: FormFactory,
+) -> None:
+    security_id = _buy(fetch_orderbook, purchase_form)
+    # A manual price far off the fetched ones is no jump, since only fetched prices count.
+    assert fetch_orderbook.record_price(security_id, "2026-06-02", "9,00") == []
+
+    fetch_orderbook.fetch_prices()
+    fetch_orderbook.fetch_prices()
+
+    assert price_source.split_calls == []
+    assert len(price_source.searches) == 2
+    assert len(price_source.histories) == 1
+
+
+def test_an_unconfirmed_jump_leaves_the_prices(
+    connection: Connection, purchase_form: FormFactory
+) -> None:
+    orderbook, source, security_id = _split_orderbook(connection, purchase_form)
+    source.split_answers = {}
+
+    report = orderbook.fetch_prices()
+
+    assert len(source.split_calls) == 1
+    assert report.results[0].price is not None
+    assert _fetched(connection, security_id) == [*UNADJUSTED, (CLOSE_DAY, Decimal("10.50"))]
+
+
+def test_an_error_of_the_split_data_leaves_the_prices_and_the_fetch_goes_on(
+    connection: Connection, purchase_form: FormFactory
+) -> None:
+    orderbook, source, security_id = _split_orderbook(connection, purchase_form)
+    source.listings[STOCK_ISIN] = [STOCK_XETRA]
+    _buy_stock(orderbook, purchase_form)
+    source.split_error = LIMIT_REACHED
+
+    report = orderbook.fetch_prices()
+
+    assert report.aborted is None
+    assert [r.price is not None for r in report.results] == [True, True]
+    assert _fetched(connection, security_id) == [*UNADJUSTED, (CLOSE_DAY, Decimal("10.50"))]

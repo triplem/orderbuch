@@ -18,6 +18,7 @@ from orderbuch.domain.model import (
     ImportResult,
     ImportRow,
     ImportStatus,
+    Listing,
     ManualPrice,
     PriceOrigin,
     PricePoint,
@@ -38,6 +39,7 @@ from orderbuch.domain.ports import (
     PriceSourceError,
     UnitOfWork,
 )
+from orderbuch.domain.splits import adjust, find_jumps
 from orderbuch.domain.validation import (
     DIVIDENDS_FIRST,
     DUPLICATE_ISIN,
@@ -412,8 +414,25 @@ class Orderbook:
         prices.append(FetchedPrice(security.id, listing.close_date, listing.close))
         with self._uow_factory() as uow:
             uow.prices.upsert_fetched(prices)
+        self._adjust_for_splits(source, security.id, listing)
         point = PricePoint(listing.close_date, listing.close, PriceOrigin.FETCHED)
         return FetchResult(security, point, None)
+
+    def _adjust_for_splits(self, source: PriceSource, security_id: int, listing: Listing) -> None:
+        # Only a jump asks for the split data, as the plan of EODHD allows few calls (AC-4).
+        with self._uow_factory() as uow:
+            stored = uow.prices.fetched_for_security(security_id)
+        jumps = find_jumps(stored)
+        if not jumps:
+            return
+        try:
+            splits = source.splits(listing.code, listing.exchange, jumps[0][0])
+        except PriceSourceError:
+            # The prices stay as they are, and the fetch of the other securities goes on.
+            return
+        adjusted, _ = adjust(stored, splits)
+        with self._uow_factory() as uow:
+            uow.prices.upsert_fetched(adjusted)
 
     def can_import(self) -> bool:
         return bool(self._import_readers)

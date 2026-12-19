@@ -152,12 +152,16 @@ class FakePriceSource:
         listings: dict[str, list[Listing]] | None = None,
         history: dict[tuple[str, str], list[tuple[date, Decimal]]] | None = None,
         fail_on: str | None = None,
+        splits: dict[tuple[str, str], list[tuple[date, Decimal]]] | None = None,
     ) -> None:
         self.listings = listings if listings is not None else {}
         self.prices = history if history is not None else {}
         self.fail_on = fail_on  # the ISIN whose search reports the daily limit
         self.searches: list[str] = []
         self.histories: list[tuple[str, str, date]] = []
+        self.split_answers = splits if splits is not None else {}
+        self.split_error: str | None = None  # the message the split data fail with, if set
+        self.split_calls: list[tuple[str, str, date]] = []
 
     def search(self, isin: str) -> list[Listing]:
         self.searches.append(isin)
@@ -168,6 +172,12 @@ class FakePriceSource:
     def history(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]:
         self.histories.append((code, exchange, since))
         return self.prices.get((code, exchange), [])
+
+    def splits(self, code: str, exchange: str, since: date) -> list[tuple[date, Decimal]]:
+        self.split_calls.append((code, exchange, since))
+        if self.split_error is not None:
+            raise PriceSourceError(self.split_error)
+        return self.split_answers.get((code, exchange), [])
 
 
 @pytest.fixture
