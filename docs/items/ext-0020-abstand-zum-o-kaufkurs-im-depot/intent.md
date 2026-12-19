@@ -6,7 +6,7 @@ title: 'Abstand zum Ø-Kaufkurs im Depot'
 description: 'Die Depottabelle bekommt die sortier- und ausblendbare Spalte „Abstand zum Ø-Kaufkurs (%)“, und eine offene Position, deren Kurs unter dem Ø-Kaufkurs liegt, trägt am Namen die Marke „unter Ø-Kaufkurs“.'
 profile: full
 created: '2026-12-19T22:59:52+01:00'
-blast_radius: {files: 6, directories: 4, interfaces: [], schemas: [], complexity: low}
+blast_radius: {files: 7, directories: 4, interfaces: [], schemas: [], complexity: low}
 generated:
   by: 'agent/claude-code:claude-opus-5-5'
   at: '2026-12-19T22:59:52+01:00'
@@ -39,7 +39,8 @@ Zielgewichte und eigene Schwellen bleiben für später.
 
 Die Beispiele sind erfunden. Der Abstand ist (Kurs − Ø-Kaufkurs) /
 Ø-Kaufkurs, in Prozent mit zwei Nachkommastellen gerundet wie die
-übrigen Prozentspalten (ADR-0005).
+übrigen Prozentspalten (ADR-0005), ohne Zeichen %, das in der
+Überschrift steht.
 Die Spalte steht hinter „Gewinn (%)“ und ist ohne gewählte Ansicht
 sichtbar; das Wireframe `wireframe.html` zeigt die Tabelle.
 
@@ -47,13 +48,13 @@ sichtbar; das Wireframe `wireframe.html` zeigt die Tabelle.
 
 **AC-1** Given eine offene Position mit Ø-Kaufkurs 16,40 € und aktuellem
 Kurs 15,06 €, when ich die Depotübersicht öffne, then zeigt die Spalte
-„Abstand zum Ø-Kaufkurs (%)“ −8,17 % in der Farbe für Verlust, und neben
+„Abstand zum Ø-Kaufkurs (%)“ −8,17 in der Farbe für Verlust, und neben
 dem Namen steht die Marke „unter Ø-Kaufkurs“.
 
 **AC-2** Given eine offene Position mit Ø-Kaufkurs 16,40 € und aktuellem
 Kurs 19,42 €, when ich die Depotübersicht öffne, then zeigt die Spalte
-+18,41 % in der Farbe für Gewinn und keine Marke; liegt der Kurs genau
-auf dem Ø-Kaufkurs, zeigt sie 0,00 % ohne Farbe und keine Marke.
+18,41 in der Farbe für Gewinn und keine Marke; liegt der Kurs genau
+auf dem Ø-Kaufkurs, zeigt sie 0,00 ohne Farbe und keine Marke.
 
 **AC-3** Given eine geschlossene Position ist eingeblendet, when ich die
 Depotübersicht öffne, then zeigt die Spalte bei ihr „–“ und keine Marke,
@@ -78,10 +79,11 @@ Namen bleibt.
 
 ## Blast radius
 
-- **Dateien** (etwa 6 in 4 Verzeichnissen): `domain/model.py` (neue
+- **Dateien** (etwa 7 in 4 Verzeichnissen): `domain/model.py` (neue
   Spalte in `DepotColumn`), `domain/valuation.py` (Abstand je Position
   und Sortierschlüssel), `adapters/web/templates/_depot_table.html`
-  (Überschrift, Zelle, Marke), Tests in `tests/unit/test_valuation.py`
+  (Überschrift, Zelle, Marke), `templates/base.html` (Farbe der
+  Marke), Tests in `tests/unit/test_valuation.py`
   und unter `tests/web/`.
 - **Schnittstellen und Schemata:** keine; der Abstand wird aus Kurs und
   Ø-Kaufkurs gerechnet, gespeichert wird nichts.
