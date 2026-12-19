@@ -15,6 +15,34 @@
     });
   }
 
+  // The colours of the theme stand as variables in base.html, so the charts follow its choice.
+  function palette() {
+    const style = getComputedStyle(document.documentElement);
+    function colour(name) {
+      return style.getPropertyValue(name).trim();
+    }
+    return {
+      fg: colour("--fg"),
+      muted: colour("--muted"),
+      line: colour("--line"),
+      accent: colour("--accent"),
+      pos: colour("--pos"),
+      neg: colour("--neg"),
+    };
+  }
+
+  function axis(colours, options) {
+    return Object.assign({}, options, {
+      axisLabel: Object.assign({ color: colours.muted }, options.axisLabel),
+      axisLine: { lineStyle: { color: colours.muted } },
+      splitLine: { lineStyle: { color: colours.line } },
+    });
+  }
+
+  function legend(colours, options) {
+    return Object.assign({ textStyle: { color: colours.fg } }, options);
+  }
+
   function chartOn(id) {
     const element = document.getElementById(id);
     if (!element) {
@@ -25,7 +53,7 @@
     return existing || echarts.init(element);
   }
 
-  function historyChart(history) {
+  function historyChart(history, colours) {
     const chart = chartOn("history-chart");
     if (!chart) {
       return;
@@ -40,16 +68,16 @@
           return [germanDate(params[0].axisValue)].concat(lines).join("<br>");
         },
       },
-      legend: { data: ["Marktwert", "Einstand"] },
-      xAxis: {
+      legend: legend(colours, { data: ["Marktwert", "Einstand"] }),
+      xAxis: axis(colours, {
         type: "category",
         data: history.map(function (p) { return p.day; }),
         axisLabel: { formatter: germanDate },
-      },
-      yAxis: {
+      }),
+      yAxis: axis(colours, {
         type: "value",
         axisLabel: { formatter: function (value) { return money.format(value); } },
-      },
+      }),
       series: [
         { name: "Marktwert", type: "line", data: history.map(function (p) { return p.market_value; }) },
         { name: "Einstand", type: "line", data: history.map(function (p) { return p.cost; }) },
@@ -57,7 +85,7 @@
     });
   }
 
-  function ringChart(id, shares) {
+  function ringChart(id, shares, colours) {
     const chart = chartOn(id);
     if (!chart) {
       return;
@@ -74,12 +102,12 @@
           return p.marker + p.name + ": " + money.format(p.value) + " (" + pct + " %)";
         },
       },
-      legend: { bottom: 0 },
+      legend: legend(colours, { bottom: 0 }),
       series: [
         {
           type: "pie",
           radius: ["40%", "70%"],
-          label: { formatter: "{b}" },
+          label: { formatter: "{b}", color: colours.fg },
           data: shares.map(function (s) {
             return { name: s.label, value: s.value, pct: s.pct };
           }),
@@ -88,7 +116,7 @@
     });
   }
 
-  function gainChart(gains) {
+  function gainChart(gains, colours) {
     const chart = chartOn("gain-chart");
     if (!chart) {
       return;
@@ -101,11 +129,14 @@
           return params[0].marker + params[0].name + ": " + money.format(params[0].value);
         },
       },
-      xAxis: { type: "category", data: gains.map(function (g) { return g.label; }) },
-      yAxis: {
+      xAxis: axis(colours, {
+        type: "category",
+        data: gains.map(function (g) { return g.label; }),
+      }),
+      yAxis: axis(colours, {
         type: "value",
         axisLabel: { formatter: function (value) { return money.format(value); } },
-      },
+      }),
       series: [
         {
           name: "Gesamtgewinn",
@@ -113,7 +144,7 @@
           data: gains.map(function (g) {
             return {
               value: g.value,
-              itemStyle: { color: g.value < 0 ? "#b3261e" : "#1b7a2b" },
+              itemStyle: { color: g.value < 0 ? colours.neg : colours.pos },
             };
           }),
         },
@@ -137,7 +168,7 @@
     };
   }
 
-  function priceChart(prices, marks) {
+  function priceChart(prices, marks, colours) {
     const chart = chartOn("price-chart");
     if (!chart) {
       return;
@@ -153,29 +184,29 @@
           return p.marker + germanDate(day) + ": " + what;
         },
       },
-      legend: { data: ["Kurs", KINDS.BUY, KINDS.SELL] },
-      xAxis: {
+      legend: legend(colours, { data: ["Kurs", KINDS.BUY, KINDS.SELL] }),
+      xAxis: axis(colours, {
         type: "time",
         axisLabel: {
           formatter: function (value) {
             return new Date(value).toLocaleDateString("de-DE", { month: "2-digit", year: "numeric" });
           },
         },
-      },
-      yAxis: {
+      }),
+      yAxis: axis(colours, {
         type: "value",
         scale: true,
         axisLabel: { formatter: function (value) { return money.format(value); } },
-      },
+      }),
       series: [
         {
           name: "Kurs",
           type: "line",
-          itemStyle: { color: "#1a4fa0" },
+          itemStyle: { color: colours.accent },
           data: prices.map(function (p) { return [p.day, p.price, p.origin]; }),
         },
-        markSeries(marks, "BUY", "#1b7a2b"),
-        markSeries(marks, "SELL", "#b3261e"),
+        markSeries(marks, "BUY", colours.pos),
+        markSeries(marks, "SELL", colours.neg),
       ],
     });
   }
@@ -186,21 +217,30 @@
       return;
     }
     const data = JSON.parse(source.textContent);
+    const colours = palette();
     if (data.history) {
-      historyChart(data.history);
+      historyChart(data.history, colours);
     }
     if (data.by_security) {
-      ringChart("security-chart", data.by_security);
+      ringChart("security-chart", data.by_security, colours);
     }
     if (data.by_type) {
-      ringChart("type-chart", data.by_type);
+      ringChart("type-chart", data.by_type, colours);
     }
     if (data.gains) {
-      gainChart(data.gains);
+      gainChart(data.gains, colours);
     }
     if (data.prices) {
-      priceChart(data.prices, data.marks);
+      priceChart(data.prices, data.marks, colours);
     }
+  }
+
+  function disposeAll(elements) {
+    elements.forEach(function (element) {
+      if (echarts.getInstanceByDom(element)) {
+        echarts.dispose(element);
+      }
+    });
   }
 
   // An instance on an element htmx removes stays registered in ECharts, so every swap of the
@@ -215,16 +255,22 @@
     if (target.matches(".chart")) {
       charts.push(target);
     }
-    charts.forEach(function (element) {
-      if (echarts.getInstanceByDom(element)) {
-        echarts.dispose(element);
-      }
-    });
+    disposeAll(charts);
+  }
+
+  // setOption merges into what an instance already holds, so a fresh instance drops the old theme.
+  function redraw() {
+    if (typeof echarts === "undefined") {
+      return;
+    }
+    disposeAll(document.querySelectorAll(".chart"));
+    render();
   }
 
   document.addEventListener("DOMContentLoaded", render);
   document.addEventListener("htmx:beforeSwap", disposeCharts);
   document.addEventListener("htmx:afterSwap", render);
+  document.addEventListener("orderbuch:theme", redraw);
   window.addEventListener("resize", function () {
     document.querySelectorAll(".chart").forEach(function (element) {
       const chart = echarts.getInstanceByDom(element);
