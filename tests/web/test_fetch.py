@@ -1,4 +1,7 @@
 import re
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
 
 from conftest import (
     CLOSE_DAY,
@@ -189,3 +192,25 @@ def test_position_chart_shows_the_fetched_history(fetch_client: TestClient) -> N
 
     assert '"day": "2026-06-01"' in page
     assert f"Aktueller Kurs 98,76 € · {CLOSE_DAY:%d.%m.%Y} · abgerufen" in _text(page)
+
+
+def test_the_report_shows_a_note_after_the_price_of_its_security(
+    fetch_client: TestClient, price_source: FakePriceSource
+) -> None:
+    price_source.listings = {WELT_ISIN: [replace(WELT_XETRA, close=Decimal("10.50"))]}
+    price_source.prices = {
+        ("EUNL", "XETRA"): [
+            (date(2026, 2, 20), Decimal("258.00")),
+            (date(2026, 2, 23), Decimal("10.31")),
+        ]
+    }
+    _buy(fetch_client, ORDER_1_FIELDS)
+
+    fragment = _fetch(fetch_client)
+
+    note = "Möglicher Split am 23.02.2026 nicht bestätigt: EODHD meldet keinen Split."
+    assert _result_lines(fragment) == [
+        "Abruf vom 15.12.2026",
+        f"Welt-ETF: 10,50 € vom 14.12.2026 {note}",
+    ]
+    assert f'<span class="note">{note}</span>' in fragment

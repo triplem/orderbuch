@@ -12,6 +12,7 @@ from orderbuch.domain.model import FetchedPrice
 JUMP = Decimal("1.8")
 # EODHD delivers closes with four places (spec ext-0019, Q1).
 _PLACES = Decimal("0.0001")
+NO_SPLIT = "EODHD meldet keinen Split."
 
 
 def find_jumps(prices: Sequence[FetchedPrice]) -> list[tuple[date, date]]:
@@ -45,3 +46,8 @@ def adjust(
             value = (price.price * factor).quantize(_PLACES, ROUND_HALF_UP)
             adjusted.append(replace(price, price=value))
     return adjusted, open_jump
+
+
+def unconfirmed(day: date, reason: str) -> str:
+    """The note of the fetch report on a jump at day that no split confirms."""
+    return f"Möglicher Split am {day:%d.%m.%Y} nicht bestätigt: {reason}"

@@ -39,7 +39,7 @@ from orderbuch.domain.ports import (
     PriceSourceError,
     UnitOfWork,
 )
-from orderbuch.domain.splits import adjust, find_jumps
+from orderbuch.domain.splits import NO_SPLIT, adjust, find_jumps, unconfirmed
 from orderbuch.domain.validation import (
     DIVIDENDS_FIRST,
     DUPLICATE_ISIN,
@@ -414,25 +414,29 @@ class Orderbook:
         prices.append(FetchedPrice(security.id, listing.close_date, listing.close))
         with self._uow_factory() as uow:
             uow.prices.upsert_fetched(prices)
-        self._adjust_for_splits(source, security.id, listing)
+        note = self._adjust_for_splits(source, security.id, listing)
         point = PricePoint(listing.close_date, listing.close, PriceOrigin.FETCHED)
-        return FetchResult(security, point, None)
+        return FetchResult(security, point, None, note)
 
-    def _adjust_for_splits(self, source: PriceSource, security_id: int, listing: Listing) -> None:
+    def _adjust_for_splits(
+        self, source: PriceSource, security_id: int, listing: Listing
+    ) -> str | None:
+        """Adjust the stored fetched prices for confirmed splits; the note on a jump left open."""
         # Only a jump asks for the split data, as the plan of EODHD allows few calls (AC-4).
         with self._uow_factory() as uow:
             stored = uow.prices.fetched_for_security(security_id)
         jumps = find_jumps(stored)
         if not jumps:
-            return
+            return None
         try:
             splits = source.splits(listing.code, listing.exchange, jumps[0][0])
-        except PriceSourceError:
-            # The prices stay as they are, and the fetch of the other securities goes on.
-            return
-        adjusted, _ = adjust(stored, splits)
+        except PriceSourceError as error:
+            # The prices stay as they are, and the fetch of the other securities goes on (AC-5).
+            return unconfirmed(jumps[0][1], str(error))
+        adjusted, open_jump = adjust(stored, splits)
         with self._uow_factory() as uow:
             uow.prices.upsert_fetched(adjusted)
+        return None if open_jump is None else unconfirmed(open_jump, NO_SPLIT)
 
     def can_import(self) -> bool:
         return bool(self._import_readers)
