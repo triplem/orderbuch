@@ -8,6 +8,7 @@
 {% endif %}
 <div class="facts">
   <div><span>Stück</span>{{ position.quantity }}</div>
+  <div><span>Ø-Kaufkurs</span>{{ position.avg_price|eur }} €</div>
   <div><span>Ø-Einstandskurs</span>{{ position.avg_cost|eur }} €</div>
   <div><span>Aktueller Kurs</span>{{ price.price|eur }} € · {{ price.date|german_date }} · <span class="tag">{{ {"MANUAL": "manuell", "FETCHED": "abgerufen"}.get(price.origin, "Order") }}</span></div>
   <div><span>Einstand</span>{{ position.cost|eur }} €</div>

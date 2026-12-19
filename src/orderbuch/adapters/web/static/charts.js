@@ -168,15 +168,34 @@
     };
   }
 
-  function priceChart(prices, marks, colours) {
+  // A level is the same on every day, so two points at the ends of the prices draw it across.
+  function levelSeries(level, prices, colour) {
+    return {
+      name: level.name,
+      type: "line",
+      symbol: "none",
+      // The legend draws its sign in the colour of the item, not in that of the line.
+      itemStyle: { color: colour },
+      lineStyle: { type: level.style, color: colour },
+      data: [[prices[0].day, level.value], [prices[prices.length - 1].day, level.value]],
+    };
+  }
+
+  function priceChart(prices, marks, colours, levels) {
     const chart = chartOn("price-chart");
     if (!chart) {
       return;
     }
+    // A closed position has neither average; != also passes over data without the keys.
+    const drawn = levels.filter(function (level) { return level.value != null; });
+    const levelNames = drawn.map(function (level) { return level.name; });
     chart.setOption({
       tooltip: {
         trigger: "item",
         formatter: function (p) {
+          if (levelNames.includes(p.seriesName)) {
+            return p.marker + p.seriesName + ": " + money.format(p.data[1]);
+          }
           const [day, price, detail] = p.data;
           const what = p.seriesType === "scatter"
             ? p.seriesName + " " + detail + " Stück zu " + money.format(price)
@@ -184,7 +203,7 @@
           return p.marker + germanDate(day) + ": " + what;
         },
       },
-      legend: legend(colours, { data: ["Kurs", KINDS.BUY, KINDS.SELL] }),
+      legend: legend(colours, { data: ["Kurs", KINDS.BUY, KINDS.SELL].concat(levelNames) }),
       xAxis: axis(colours, {
         type: "time",
         axisLabel: {
@@ -207,7 +226,9 @@
         },
         markSeries(marks, "BUY", colours.pos),
         markSeries(marks, "SELL", colours.neg),
-      ],
+      ].concat(drawn.map(function (level) {
+        return levelSeries(level, prices, colours[level.colour]);
+      })),
     });
   }
 
@@ -231,7 +252,10 @@
       gainChart(data.gains, colours);
     }
     if (data.prices) {
-      priceChart(data.prices, data.marks, colours);
+      priceChart(data.prices, data.marks, colours, [
+        { name: "Ø-Kaufkurs", value: data.avg_price, style: "dashed", colour: "muted" },
+        { name: "Ø-Einstandskurs", value: data.avg_cost, style: "dotted", colour: "fg" },
+      ]);
     }
   }
 

@@ -549,6 +549,8 @@ def _price_chart(position: PositionValue) -> dict[str, object]:
             {"day": day, "kind": kind, "quantity": quantity, "price": price}
             for day, kind, quantity, price in position.marks
         ],
+        "avg_price": position.avg_price,
+        "avg_cost": position.avg_cost,
     }
 
 
