@@ -267,3 +267,48 @@ def test_chart_data_holds_the_fetched_prices(client: TestClient, connection: Con
         Decimal("131.20"),
         "FETCHED",
     )
+
+
+def _small_buy_of_the_question(client: TestClient) -> None:
+    """The purchase of the question of 2026-12-19 (ext-0017), whose costs exceed its price."""
+    small = ORDER_1_FIELDS | {"quantity": "1", "price": "16,40", "costs": "12,40"}
+    assert client.post("/purchases", data=small).status_code == 303
+
+
+def test_average_price_stands_before_the_average_cost_as_in_ac_1(client: TestClient) -> None:
+    _small_buy_of_the_question(client)
+
+    text = _position_text(client)
+
+    assert "Ø-Kaufkurs 16,40 € Ø-Einstandskurs 28,80 €" in text
+
+
+def test_closed_position_shows_a_dash_as_average_price_as_in_ac_4(
+    valuation_client: TestClient,
+) -> None:
+    _welt_etf_of_ext_0006(valuation_client)
+    _sell_the_rest(valuation_client, "2026-03-01")
+
+    text = _position_text(valuation_client)
+
+    assert f"Ø-Kaufkurs {DASH} €" in text
+    assert f"Ø-Einstandskurs {DASH} €" in text
+
+
+def test_chart_data_holds_average_price_and_cost_as_in_ac_3(client: TestClient) -> None:
+    _small_buy_of_the_question(client)
+
+    chart = _position_chart(client)
+
+    assert (chart["avg_price"], chart["avg_cost"]) == (Decimal("16.40"), Decimal("28.80"))
+
+
+def test_chart_data_of_a_closed_position_has_no_averages_as_in_ac_4(
+    valuation_client: TestClient,
+) -> None:
+    _welt_etf_of_ext_0006(valuation_client)
+    _sell_the_rest(valuation_client, "2026-03-01")
+
+    chart = _position_chart(valuation_client)
+
+    assert (chart["avg_price"], chart["avg_cost"]) == (None, None)

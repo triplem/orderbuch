@@ -146,7 +146,13 @@ if (scenario.theme) {
 const live = [page].concat(descendants(page))
   .filter(function (n) { return instances.has(n); })
   .map(function (n) { return n.id; });
-const outcome = { disposed: disposed, drawn: drawn, live: live, options: options };
+// JSON drops the formatters, so the harness calls them with the parameters of the scenario.
+const tooltips = (scenario.tooltips || []).map(function (t) {
+  return options[t.chart].tooltip.formatter(t.params);
+});
+const outcome = {
+  disposed: disposed, drawn: drawn, live: live, options: options, tooltips: tooltips,
+};
 process.stdout.write(JSON.stringify(outcome));
 """
 
@@ -324,3 +330,65 @@ def test_history_and_rings_write_legend_and_labels_in_the_text_colour() -> None:
     for ring in ("security-chart", "type-chart"):
         assert options[ring]["legend"]["textStyle"]["color"] == DARK["--fg"]
         assert options[ring]["series"][0]["label"]["color"] == DARK["--fg"]
+
+
+# The position of the question of 2026-12-19 (ext-0017): bought at 16,40 with 12,40 costs.
+AVERAGES_DATA = {
+    "prices": [
+        {"day": "2026-12-01", "price": 16.4, "origin": "ORDER"},
+        {"day": "2026-12-10", "price": 17.1, "origin": "MANUAL"},
+        {"day": "2026-12-18", "price": 17.5, "origin": "MANUAL"},
+    ],
+    "marks": [{"day": "2026-12-01", "kind": "BUY", "price": 16.4, "quantity": 1}],
+    "avg_price": 16.4,
+    "avg_cost": 28.8,
+}
+
+
+def _series_named(option: dict[str, Any], name: str) -> dict[str, Any]:
+    [series] = [s for s in option["series"] if s.get("name") == name]
+    found: dict[str, Any] = series
+    return found
+
+
+def test_price_chart_draws_both_averages_across_its_width_as_in_ac_3() -> None:
+    option = switch_theme(page_with(AVERAGES_DATA, "price-chart"))["options"]["price-chart"]
+
+    price = _series_named(option, "Ø-Kaufkurs")
+    cost = _series_named(option, "Ø-Einstandskurs")
+    assert price["data"] == [["2026-12-01", 16.4], ["2026-12-18", 16.4]]
+    assert cost["data"] == [["2026-12-01", 28.8], ["2026-12-18", 28.8]]
+    for series in (price, cost):
+        assert series["type"] == "line"
+        assert series["symbol"] == "none"
+    assert price["lineStyle"] == {"type": "dashed", "color": DARK["--muted"]}
+    assert cost["lineStyle"] == {"type": "dotted", "color": DARK["--fg"]}
+    assert option["legend"]["data"] == ["Kurs", "Kauf", "Verkauf", "Ø-Kaufkurs", "Ø-Einstandskurs"]
+
+
+def test_price_chart_names_an_average_with_its_amount_in_the_tooltip_as_in_ac_3() -> None:
+    params = {
+        "marker": "*",
+        "seriesName": "Ø-Kaufkurs",
+        "seriesType": "line",
+        "data": ["2026-12-01", 16.4],
+    }
+    scenario = {
+        "before": page_with(AVERAGES_DATA, "price-chart"),
+        "colours": LIGHT,
+        "theme": LIGHT,
+        "tooltips": [{"chart": "price-chart", "params": params}],
+    }
+
+    [tooltip] = run_node(HARNESS, str(CHARTS_JS), scenario)["tooltips"]
+
+    assert tooltip == "*Ø-Kaufkurs: 16,40\N{NO-BREAK SPACE}€"
+
+
+def test_price_chart_without_averages_draws_neither_line_as_in_ac_4() -> None:
+    closed = AVERAGES_DATA | {"avg_price": None, "avg_cost": None}
+
+    option = switch_theme(page_with(closed, "price-chart"))["options"]["price-chart"]
+
+    assert [s["name"] for s in option["series"]] == ["Kurs", "Kauf", "Verkauf"]
+    assert option["legend"]["data"] == ["Kurs", "Kauf", "Verkauf"]
