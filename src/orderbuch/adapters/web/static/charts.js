@@ -232,12 +232,129 @@
     });
   }
 
-  function render() {
-    const source = document.getElementById("chart-data");
-    if (!source || typeof echarts === "undefined") {
+  const RANGES = {
+    "1W": { days: 7 },
+    "1M": { months: 1 },
+    "3M": { months: 3 },
+    "YTD": { yearEnd: true },
+    "1J": { months: 12 },
+    "5J": { months: 60 },
+  };
+  // A theme switch redraws from the chart data, which does not know the button chosen since.
+  let range = "1J";
+
+  function isoDay(year, monthIndex, day) {
+    return new Date(Date.UTC(year, monthIndex, day)).toISOString().slice(0, 10);
+  }
+
+  // Counted in UTC, so that a change to summer time never moves the day.
+  function rangeStart(today, key) {
+    const [year, month, day] = today.split("-").map(Number);
+    const span = RANGES[key];
+    if (span.yearEnd) {
+      return isoDay(year - 1, 11, 31);
+    }
+    if (span.days) {
+      return isoDay(year, month - 1, day - span.days);
+    }
+    const target = year * 12 + month - 1 - span.months;
+    const [targetYear, targetMonth] = [Math.floor(target / 12), target % 12];
+    // Day 0 of the month after is the last day of the target month, so 31.03. becomes 29.02.
+    const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+    return isoDay(targetYear, targetMonth, Math.min(day, lastDay));
+  }
+
+  // Prices are sorted by day; ISO days compare as strings.
+  function normalize(prices, start) {
+    const before = prices.filter(function (p) { return p[0] <= start; });
+    const within = prices.filter(function (p) { return p[0] > start; });
+    if (before.length === 0 && within.length === 0) {
+      return [];
+    }
+    // Without a price on or before the start, the line begins with its first price (AC-4).
+    const basis = before.length > 0 ? before[before.length - 1][1] : within[0][1];
+    const head = before.length > 0 ? [[start, 100]] : [];
+    return head.concat(within.map(function (p) { return [p[0], (p[1] / basis) * 100]; }));
+  }
+
+  const percent = new Intl.NumberFormat("de-DE", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  function performanceChart(data, colours, key) {
+    const chart = chartOn("performance-chart");
+    if (!chart) {
       return;
     }
-    const data = JSON.parse(source.textContent);
+    const start = rangeStart(data.today, key);
+    const hundred = {
+      silent: true,
+      symbol: "none",
+      label: { show: false },
+      lineStyle: { type: "dashed", color: colours.muted },
+      data: [{ yAxis: 100 }],
+    };
+    // Without notMerge a range whose series lack points would keep those of the range before.
+    chart.setOption({
+      tooltip: {
+        trigger: "axis",
+        formatter: function (params) {
+          const lines = params.map(function (p) {
+            return p.marker + p.seriesName + ": " + percent.format(p.value[1]) + " %";
+          });
+          return [germanDate(params[0].value[0])].concat(lines).join("<br>");
+        },
+      },
+      legend: legend(colours, {}),
+      xAxis: axis(colours, {
+        type: "time",
+        min: start,
+        max: data.today,
+        axisLabel: {
+          formatter: function (value) {
+            return new Date(value).toLocaleDateString("de-DE", { month: "2-digit", year: "numeric" });
+          },
+        },
+      }),
+      yAxis: axis(colours, {
+        type: "value",
+        scale: true,
+        axisLabel: { formatter: function (value) { return percent.format(value) + " %"; } },
+      }),
+      series: data.series.map(function (s, index) {
+        const line = { name: s.label, type: "line", symbol: "none", data: normalize(s.prices, start) };
+        return index === 0 ? Object.assign(line, { markLine: hundred }) : line;
+      }),
+    }, true);
+  }
+
+  function chartData() {
+    const source = document.getElementById("chart-data");
+    if (!source || typeof echarts === "undefined") {
+      return null;
+    }
+    return JSON.parse(source.textContent);
+  }
+
+  function chooseRange(event) {
+    const button = event.target && event.target.closest("[data-range]");
+    const data = button && chartData();
+    if (!data || !data.performance) {
+      return;
+    }
+    range = button.getAttribute("data-range");
+    document.querySelectorAll("[data-range]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b === button));
+    });
+    performanceChart(data.performance, palette(), range);
+  }
+
+  function render() {
+    const data = chartData();
+    if (!data) {
+      return;
+    }
     const colours = palette();
     if (data.history) {
       historyChart(data.history, colours);
@@ -256,6 +373,9 @@
         { name: "Ø-Kaufkurs", value: data.avg_price, style: "dashed", colour: "muted" },
         { name: "Ø-Einstandskurs", value: data.avg_cost, style: "dotted", colour: "fg" },
       ]);
+    }
+    if (data.performance) {
+      performanceChart(data.performance, colours, range);
     }
   }
 
@@ -295,6 +415,7 @@
   document.addEventListener("htmx:beforeSwap", disposeCharts);
   document.addEventListener("htmx:afterSwap", render);
   document.addEventListener("orderbuch:theme", redraw);
+  document.addEventListener("click", chooseRange);
   window.addEventListener("resize", function () {
     document.querySelectorAll(".chart").forEach(function (element) {
       const chart = echarts.getInstanceByDom(element);
