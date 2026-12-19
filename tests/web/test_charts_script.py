@@ -1,8 +1,8 @@
 """charts.js runs in Node against fakes of echarts, the document and the events of htmx (ext-0010).
 
 The build has no browser (ADR-0007), so these fakes model only what charts.js touches: elements
-with an id, classes and children, the instances echarts keeps per element, and the listeners of
-the document.
+with an id, classes and children, the instances echarts keeps per element, the listeners of
+the document and the colour variables of the theme on the root element (ext-0016).
 """
 
 import json
@@ -55,6 +55,7 @@ function descendants(node) {
 const instances = new Map();
 const disposed = [];
 const drawn = [];
+const options = {};
 const echarts = {
   init: function (node) {
     if (instances.has(node)) {
@@ -62,7 +63,10 @@ const echarts = {
     }
     const chart = {
       node: node,
-      setOption: function () { drawn.push(node.id); },
+      setOption: function (option) {
+        drawn.push(node.id);
+        options[node.id] = option;
+      },
       resize: function () {},
       dispose: function () { echarts.dispose(node); },
     };
@@ -77,6 +81,23 @@ const echarts = {
   },
 };
 
+const root = { id: "root" };
+let colours = scenario.colours;
+function getComputedStyle(node) {
+  if (node !== root) {
+    throw new Error("the colours of the theme stand on the root element, not on " + node.id);
+  }
+  return {
+    getPropertyValue: function (name) {
+      if (!(name in colours)) {
+        throw new Error("the fake theme has no variable " + name);
+      }
+      // A browser returns a custom property with the blank that follows its colon.
+      return " " + colours[name];
+    },
+  };
+}
+
 let page = element(scenario.before);
 const listeners = {};
 function on(type, listener) {
@@ -88,6 +109,7 @@ function fire(type, detail) {
   });
 }
 const document = {
+  documentElement: root,
   addEventListener: on,
   getElementById: function (id) {
     return [page].concat(descendants(page)).find(function (n) { return n.id === id; }) || null;
@@ -101,6 +123,7 @@ vm.runInNewContext(fs.readFileSync(scriptPath, "utf8"), {
   document: document,
   window: window,
   echarts: echarts,
+  getComputedStyle: getComputedStyle,
   console: console,
 });
 
@@ -110,22 +133,60 @@ drawn.length = 0;
 function find(id) {
   return document.getElementById(id);
 }
-const target = find(scenario.target);
-fire("htmx:beforeSwap", { target: target, shouldSwap: scenario.shouldSwap });
-const disposedBeforeSwap = disposed.slice();
-if (scenario.shouldSwap) {
-  page = element(scenario.after);
-  fire("htmx:afterSwap", { target: find(scenario.target) });
+if (scenario.theme) {
+  colours = scenario.theme;
+  fire("orderbuch:theme", null);
+} else {
+  fire("htmx:beforeSwap", { target: find(scenario.target), shouldSwap: scenario.shouldSwap });
+  if (scenario.shouldSwap) {
+    page = element(scenario.after);
+    fire("htmx:afterSwap", { target: find(scenario.target) });
+  }
 }
 const live = [page].concat(descendants(page))
   .filter(function (n) { return instances.has(n); })
   .map(function (n) { return n.id; });
-process.stdout.write(JSON.stringify({ disposed: disposedBeforeSwap, drawn: drawn, live: live }));
+const outcome = { disposed: disposed, drawn: drawn, live: live, options: options };
+process.stdout.write(JSON.stringify(outcome));
 """
 
 CHART_DATA = json.dumps(
     {"prices": [{"day": "2026-12-01", "price": 130.0, "origin": "MANUAL"}], "marks": []}
 )
+
+# The light and dark values of base.html for the variables charts.js reads.
+LIGHT = {
+    "--fg": "#222",
+    "--muted": "#666",
+    "--line": "#e3e3e3",
+    "--accent": "#1a4fa0",
+    "--pos": "#1b7a2b",
+    "--neg": "#b3261e",
+}
+DARK = {
+    "--fg": "#e4e6eb",
+    "--muted": "#9aa0a6",
+    "--line": "#3a3f45",
+    "--accent": "#7aa7ff",
+    "--pos": "#5cc46b",
+    "--neg": "#ff7b6e",
+}
+
+
+def run_node(harness: str, script: str, scenario: dict[str, Any]) -> Any:
+    """Runs a harness in Node with the script under test and a scenario, and returns its JSON."""
+    node = shutil.which("node")
+    # A build without Node must fail rather than skip, so that it never passes unchecked.
+    assert node is not None, "the scripts of the browser are tested in Node, which is not installed"
+    result = subprocess.run(  # noqa: S603 - the arguments are the harness and its own scenario
+        [node, "-e", harness, script, json.dumps(scenario)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
 
 
 def position_page(*body: dict[str, Any]) -> dict[str, Any]:
@@ -145,19 +206,21 @@ PRICE_TABLE = {"id": "price-table", "classes": ["prices"]}
 def run_charts(
     before: dict[str, Any], target: str, *, should_swap: bool, after: dict[str, Any] | None = None
 ) -> dict[str, list[str]]:
-    node = shutil.which("node")
-    # A build without Node must fail rather than skip, so that it never passes unchecked.
-    assert node is not None, "charts.js is tested in Node, which is not installed"
-    scenario = {"before": before, "after": after, "target": target, "shouldSwap": should_swap}
-    result = subprocess.run(  # noqa: S603 - the arguments are the harness and its own scenario
-        [node, "-e", HARNESS, str(CHARTS_JS), json.dumps(scenario)],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr
-    outcome: dict[str, list[str]] = json.loads(result.stdout)
+    scenario = {
+        "before": before,
+        "after": after,
+        "target": target,
+        "shouldSwap": should_swap,
+        "colours": LIGHT,
+    }
+    outcome: dict[str, list[str]] = run_node(HARNESS, str(CHARTS_JS), scenario)
+    return outcome
+
+
+def switch_theme(page: dict[str, Any]) -> dict[str, Any]:
+    """Draws the page in the light theme, then switches to the dark one."""
+    scenario = {"before": page, "colours": LIGHT, "theme": DARK}
+    outcome: dict[str, Any] = run_node(HARNESS, str(CHARTS_JS), scenario)
     return outcome
 
 
@@ -195,3 +258,69 @@ def test_response_that_htmx_does_not_swap_in_keeps_the_chart() -> None:
 
     assert outcome["disposed"] == []
     assert outcome["live"] == ["price-chart"]
+
+
+# The position page of ext-0016 with a buy and a sell mark on its price chart.
+POSITION_DATA = {
+    "prices": [{"day": "2026-12-01", "price": 130.0, "origin": "MANUAL"}],
+    "marks": [
+        {"day": "2026-11-02", "kind": "BUY", "price": 120.0, "quantity": 10},
+        {"day": "2026-11-20", "kind": "SELL", "price": 125.0, "quantity": 4},
+    ],
+}
+# The analysis of ext-0016 with a gain and a loss.
+ANALYSIS_DATA = {
+    "history": [{"day": "2026-11-30", "market_value": 1000.0, "cost": 900.0}],
+    "by_security": [{"label": "Welt-ETF", "value": 1000.0, "pct": 100.0}],
+    "by_type": [{"label": "ETF", "value": 1000.0, "pct": 100.0}],
+    "gains": [{"label": "Welt-ETF", "value": 100.0}, {"label": "Beispiel-Aktie", "value": -50.0}],
+}
+ANALYSIS_CHARTS = ["history-chart", "security-chart", "type-chart", "gain-chart"]
+
+
+def page_with(data: dict[str, Any], *charts: str) -> dict[str, Any]:
+    return {
+        "id": "page",
+        "children": [{"id": "chart-data", "text": json.dumps(data)}]
+        + [{"id": chart, "classes": ["chart"]} for chart in charts],
+    }
+
+
+def test_theme_switch_redraws_every_chart_of_the_analysis_on_a_fresh_instance() -> None:
+    outcome = switch_theme(page_with(ANALYSIS_DATA, *ANALYSIS_CHARTS))
+
+    # The fake echarts refuses a second init on an element that was not disposed.
+    assert sorted(outcome["disposed"]) == sorted(ANALYSIS_CHARTS)
+    assert sorted(outcome["drawn"]) == sorted(ANALYSIS_CHARTS)
+    assert sorted(outcome["live"]) == sorted(ANALYSIS_CHARTS)
+
+
+def test_price_chart_takes_course_marks_and_axes_from_the_theme_as_in_ac_4() -> None:
+    option = switch_theme(page_with(POSITION_DATA, "price-chart"))["options"]["price-chart"]
+
+    colours = [series["itemStyle"]["color"] for series in option["series"]]
+    assert colours == [DARK["--accent"], DARK["--pos"], DARK["--neg"]]
+    assert option["legend"]["textStyle"]["color"] == DARK["--fg"]
+    for axis in (option["xAxis"], option["yAxis"]):
+        assert axis["axisLabel"]["color"] == DARK["--muted"]
+        assert axis["axisLine"]["lineStyle"]["color"] == DARK["--muted"]
+        assert axis["splitLine"]["lineStyle"]["color"] == DARK["--line"]
+
+
+def test_gain_chart_shows_gain_and_loss_in_the_colours_of_the_theme() -> None:
+    option = switch_theme(page_with(ANALYSIS_DATA, "gain-chart"))["options"]["gain-chart"]
+
+    bars = [bar["itemStyle"]["color"] for bar in option["series"][0]["data"]]
+    assert bars == [DARK["--pos"], DARK["--neg"]]
+    assert option["yAxis"]["axisLabel"]["color"] == DARK["--muted"]
+    assert option["xAxis"]["splitLine"]["lineStyle"]["color"] == DARK["--line"]
+
+
+def test_history_and_rings_write_legend_and_labels_in_the_text_colour() -> None:
+    options = switch_theme(page_with(ANALYSIS_DATA, *ANALYSIS_CHARTS))["options"]
+
+    assert options["history-chart"]["legend"]["textStyle"]["color"] == DARK["--fg"]
+    assert options["history-chart"]["xAxis"]["axisLabel"]["color"] == DARK["--muted"]
+    for ring in ("security-chart", "type-chart"):
+        assert options[ring]["legend"]["textStyle"]["color"] == DARK["--fg"]
+        assert options[ring]["series"][0]["label"]["color"] == DARK["--fg"]
