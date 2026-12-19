@@ -30,7 +30,7 @@ increments:
 Ein Increment: Spalte, Marke und Sortierung hängen am selben Wert, und
 keines davon lässt sich ohne die anderen sinnvoll prüfen.
 
-(agent's choice, to confirm: Q1)
+(architect, 2026-12-19: Q1)
 
 ## Increments
 

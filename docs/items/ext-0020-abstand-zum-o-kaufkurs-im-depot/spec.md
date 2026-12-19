@@ -55,7 +55,7 @@ Kurs nur um Bruchteile eines Hundertstelprozents unter dem Ø-Kaufkurs,
 zeigt die Zelle „0,00“ in der Farbe für Verlust, und die Marke steht da,
 denn der Kurs liegt tatsächlich darunter.
 
-(agent's choice, to confirm: Q1)
+(architect, 2026-12-19: Q1)
 
 Die Marke ist `<span class="tag below">unter Ø-Kaufkurs</span>` hinter
 der Marke Aktie/ETF. `base.html` bekommt dafür die Regel

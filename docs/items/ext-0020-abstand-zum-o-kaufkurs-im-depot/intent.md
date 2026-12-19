@@ -44,7 +44,7 @@ Die Beispiele sind erfunden. Der Abstand ist (Kurs − Ø-Kaufkurs) /
 Die Spalte steht hinter „Gewinn (%)“ und ist ohne gewählte Ansicht
 sichtbar; das Wireframe `wireframe.html` zeigt die Tabelle.
 
-(agent's choice, to confirm: Q1)
+(product-owner, 2026-12-19: Q1)
 
 **AC-1** Given eine offene Position mit Ø-Kaufkurs 16,40 € und aktuellem
 Kurs 15,06 €, when ich die Depotübersicht öffne, then zeigt die Spalte
