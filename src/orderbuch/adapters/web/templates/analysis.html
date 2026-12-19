@@ -25,6 +25,13 @@
   {% endfor %}
 </table>
 <p class="note">Kurs: letzter bekannter Kurs. YTD gegen den letzten Kurs am oder vor dem 31.12. des Vorjahres, 52-W.-Hoch: höchster bekannter Kurs der letzten 52 Wochen, seit Kauf gegen den Ø-Kaufkurs ohne Kosten. Es zählen nur gespeicherte Kurse; ältere werden nicht nachgeladen, „–“ heißt: kein Kurs zum Vergleich.</p>
+<div class="ranges" role="group" aria-label="Zeitraum">
+  {% for key in ["1W", "1M", "3M", "YTD", "1J", "5J"] %}
+  <button type="button" data-range="{{ key }}" aria-pressed="{{ "true" if key == "1J" else "false" }}">{{ key }}</button>
+  {% endfor %}
+</div>
+<div id="performance-chart" class="chart" role="img" aria-label="Kurse der offenen Positionen, auf 100 % am Beginn des Zeitraums normiert"></div>
+<p class="note">Jede Linie steht am Beginn des Zeitraums auf 100 %. Ein Papier ohne Kurs am Beginn beginnt mit seinem ersten Kurs im Zeitraum bei 100 %.</p>
 {% else %}
 <div class="empty">Keine offenen Positionen.</div>
 {% endif %}

@@ -78,6 +78,9 @@
     .result li.err, .result.err strong { color: var(--neg); border: none; background: none; }
     .btn[disabled] { opacity: .45; }
     .chart { width: 100%; height: 22rem; }
+    .ranges { display: flex; gap: .4rem; margin: .75rem 0; }
+    .ranges button { border: 1px solid var(--accent); border-radius: 4px; padding: .15rem .6rem; background: transparent; color: var(--accent); }
+    .ranges button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
   </style>
 </head>

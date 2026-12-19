@@ -234,7 +234,8 @@ def _share(s: Share) -> dict[str, object]:
 @router.get("/analysis")
 def analysis_page(request: Request) -> HTMLResponse:
     """The charts of the depot, or an empty state without them while no order is recorded."""
-    analysis = _orderbook(request).analysis()
+    orderbook = _orderbook(request)
+    analysis = orderbook.analysis()
     chart_data = None
     if analysis is not None:
         chart_data = {
@@ -245,6 +246,14 @@ def analysis_page(request: Request) -> HTMLResponse:
             "by_security": [_share(s) for s in analysis.by_security],
             "by_type": [_share(s) for s in analysis.by_type],
             "gains": [{"label": p.security.name, "value": p.total_gain} for p in analysis.gains],
+            # The browser cuts the range from the whole series, so a click needs no request.
+            "performance": {
+                "today": orderbook.today(),
+                "series": [
+                    {"label": p.position.security.name, "prices": p.prices}
+                    for p in analysis.performance
+                ],
+            },
         }
     return _TEMPLATES.TemplateResponse(
         request, "analysis.html", {"chart_data": chart_data, "analysis": analysis}
