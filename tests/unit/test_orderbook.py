@@ -959,3 +959,24 @@ def test_depot_and_analysis_value_at_the_fetched_price(
     assert position.market == Decimal("1312.00")
     assert analysis is not None
     assert analysis.history[-1].market_value == Decimal("1312.00")
+
+
+def test_analysis_has_the_performance_of_the_open_positions_by_name(
+    orderbook: Orderbook, purchase_form: FormFactory, sale_form: SaleFormFactory
+) -> None:
+    welt = orderbook.record_purchase(purchase_form())
+    stock = orderbook.record_purchase(purchase_form(name="Beispiel-Aktie", isin="DE0007164600"))
+    sold = orderbook.record_purchase(purchase_form(name="Alt-Aktie", isin="US0378331005"))
+    assert isinstance(welt, int)
+    assert isinstance(stock, int)
+    assert isinstance(sold, int)
+    assert orderbook.record_sale(sold, sale_form(quantity="10")) == []
+
+    analysis = orderbook.analysis()
+
+    assert analysis is not None
+    assert [p.position.security.name for p in analysis.performance] == [
+        "Beispiel-Aktie",
+        "Welt-ETF",
+    ]
+    assert analysis.performance[1].prices == [(date(2025, 2, 1), Decimal("100.00"))]
