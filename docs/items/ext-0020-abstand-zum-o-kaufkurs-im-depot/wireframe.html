@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0020 · Abstand zum Ø-Kaufkurs</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:72rem;color:#222;background:#fff}
+h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+table{border-collapse:collapse;font-size:.9rem}
+th,td{border-bottom:1px solid #e3e3e3;padding:.3rem .6rem;text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:#1a4fa0;font-weight:600}
+.new{outline:2px solid #1a4fa0;outline-offset:-2px}
+.neg{color:#b3261e}.pos{color:#1b7a2b}.note{color:#666;font-size:.85rem}
+.tag{font-size:.75rem;border:1px solid #999;border-radius:3px;padding:0 .3rem;color:#555}
+.tag.below{border-color:#b3261e;color:#b3261e}
+.closed td{color:#888}
+.sum td{font-weight:600}
+.menu{border:1px solid #ccc;padding:.5rem .75rem;display:inline-block;font-size:.85rem;margin-bottom:1rem}
+</style>
+</head>
+<body>
+
+<h2>Depotübersicht, Spalte sichtbar (AC-1, AC-2, AC-3)</h2>
+<table>
+  <tr><th>Wertpapier</th><th>Stück</th><th>Aktueller Kurs (€)</th><th>Einstand (€)</th><th>Gewinn (%)</th><th class="new">Abstand zum Ø-Kaufkurs (%)</th><th>Gesamt (€)</th></tr>
+  <tr><td>Welt-ETF <span class="tag">ETF</span> <span class="tag below new">unter Ø-Kaufkurs</span></td><td>10</td><td>15,06 <span class="tag">abgerufen</span></td><td>168,40</td><td class="neg">−10,57 %</td><td class="neg new">−8,17 %</td><td class="neg">−17,80</td></tr>
+  <tr><td>Muster AG <span class="tag">Aktie</span></td><td>5</td><td>19,42 <span class="tag">abgerufen</span></td><td>84,00</td><td class="pos">+15,60 %</td><td class="pos new">+18,41 %</td><td class="pos">13,10</td></tr>
+  <tr><td>Beispiel AG <span class="tag">Aktie</span></td><td>2</td><td>50,00 <span class="tag">manuell</span></td><td>101,00</td><td class="neg">−0,99 %</td><td class="new">0,00 %</td><td class="neg">−1,00</td></tr>
+  <tr class="closed"><td>Alt AG <span class="tag">Aktie</span> <span class="tag">geschlossen</span></td><td>0</td><td>–</td><td>–</td><td>–</td><td class="new">–</td><td class="pos">4,20</td></tr>
+  <tr class="sum"><td>Summe</td><td></td><td></td><td>353,40</td><td class="neg">−2,10 %</td><td class="new"></td><td class="neg">−1,50</td></tr>
+</table>
+<p class="note">Neu sind die markierte Spalte und die Marke „unter Ø-Kaufkurs“ am Namen, die nur erscheint, wenn der Kurs unter dem Ø-Kaufkurs liegt. Die Spalte steht hinter „Gewinn (%)“. Der Abstand ist (Kurs − Ø-Kaufkurs) / Ø-Kaufkurs; der Ø-Kaufkurs ist ohne Kosten, darum weicht er von „Gewinn (%)“ ab. Geschlossene Positionen zeigen „–“, die Summenzeile bleibt leer.</p>
+
+<h2>Sortiert nach Abstand, aufsteigend (AC-4)</h2>
+<table>
+  <tr><th>Wertpapier</th><th class="new">Abstand zum Ø-Kaufkurs (%) ▲</th></tr>
+  <tr><td>Welt-ETF <span class="tag below">unter Ø-Kaufkurs</span></td><td class="neg">−8,17 %</td></tr>
+  <tr><td>Beispiel AG</td><td>0,00 %</td></tr>
+  <tr><td>Muster AG</td><td class="pos">+18,41 %</td></tr>
+  <tr class="closed"><td>Alt AG <span class="tag">geschlossen</span></td><td>–</td></tr>
+</table>
+<p class="note">Ein zweiter Klick sortiert absteigend (▼). Positionen ohne Abstand stehen wie bei den übrigen Spalten am Ende.</p>
+
+<h2>Spalte abgewählt (AC-5)</h2>
+<div class="menu">Spalten<br>☑ Stück · ☑ Aktueller Kurs (€) · … · ☐ <b>Abstand zum Ø-Kaufkurs (%)</b> · … <br>[Übernehmen]</div>
+<table>
+  <tr><th>Wertpapier</th><th>Stück</th><th>Aktueller Kurs (€)</th><th>Gewinn (%)</th></tr>
+  <tr><td>Welt-ETF <span class="tag">ETF</span> <span class="tag below">unter Ø-Kaufkurs</span></td><td>10</td><td>15,06</td><td class="neg">−10,57 %</td></tr>
+</table>
+<p class="note">Die Adresse trägt die Spalte unter <code>hide=</code>; die Marke am Namen bleibt.</p>
+
+</body>
+</html>
