@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0018 · Wertentwicklung</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:64rem;color:#222;background:#fff}
+h2.w{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #e3e3e3;padding:.35rem .5rem;text-align:right}
+th:first-child,td:first-child{text-align:left}
+a{color:#1a4fa0}.pos{color:#1b7a2b}.neg{color:#b3261e}.note{color:#666;font-size:.85rem}
+.empty{border:1px dashed #aaa;padding:1.5rem;text-align:center;color:#666}
+.ranges{display:flex;gap:.4rem;margin:.75rem 0}
+.ranges span{border:1px solid #1a4fa0;border-radius:4px;padding:.15rem .6rem;color:#1a4fa0}
+.ranges span.on{background:#1a4fa0;color:#fff}
+.chart{height:14rem;border:1px solid #e3e3e3;position:relative}
+.chart .base{position:absolute;left:6%;right:4%;top:55%;border-top:1px dashed #999}
+.chart .base b{position:absolute;left:-2.2rem;top:-.55rem;font-weight:normal;font-size:.7rem;color:#666}
+.chart .l1{position:absolute;left:6%;right:4%;top:30%;border-top:2px solid #1a4fa0}
+.chart .l2{position:absolute;left:30%;right:4%;top:65%;border-top:2px solid #e08a00}
+.chart .legend{position:absolute;top:.3rem;left:0;right:0;text-align:center;font-size:.75rem}
+.chart .tip{position:absolute;right:8%;top:12%;border:1px solid #ccc;background:#fff;padding:.2rem .5rem;font-size:.75rem}
+</style>
+</head>
+<body>
+
+<p class="note">Die Auswertung bleibt, wie sie ist (Verlauf, Aufteilung, Gesamtgewinn je Position). Der neue Abschnitt steht am Ende.</p>
+
+<h2 class="w">Abschnitt „Wertentwicklung“ mit offenen Positionen (AC-1 bis AC-4)</h2>
+<h2>Wertentwicklung</h2>
+<table>
+<tr><th>Wertpapier</th><th>Kurs (€)</th><th>YTD (%)</th><th>Abstand zum 52-W.-Hoch (%)</th><th>Seit Kauf (%)</th></tr>
+<tr><td><a>Beispiel-Aktie</a></td><td>110,00</td><td>–</td><td class="neg">−8,33</td><td class="neg">−0,90</td></tr>
+<tr><td><a>Welt-ETF</a></td><td>88,00</td><td class="pos">10,00</td><td class="neg">−12,00</td><td class="pos">10,00</td></tr>
+</table>
+<p class="note">Kurs: letzter bekannter Kurs. YTD gegen den letzten Kurs am oder vor dem 31.12. des Vorjahres, 52-W.-Hoch: höchster bekannter Kurs der letzten 52 Wochen, seit Kauf gegen den Ø-Kaufkurs ohne Kosten. Es zählen nur gespeicherte Kurse; ältere werden nicht nachgeladen, „–“ heißt: kein Kurs zum Vergleich.</p>
+
+<div class="ranges" role="group" aria-label="Zeitraum">
+<span>1W</span><span>1M</span><span>3M</span><span>YTD</span><span class="on">1J</span><span>5J</span>
+</div>
+<div class="chart">
+  <div class="legend">— Welt-ETF · — Beispiel-Aktie</div>
+  <div class="base"><b>100 %</b></div>
+  <div class="l1"></div>
+  <div class="l2"></div>
+  <div class="tip">14.11.2026<br>Welt-ETF: 108,40 %</div>
+</div>
+<p class="note">Jede Linie steht am Beginn des Zeitraums auf 100 %. Ein Papier ohne Kurs am Beginn beginnt mit seinem ersten Kurs im Zeitraum bei 100 % (hier die Beispiel-Aktie).</p>
+
+<h2 class="w">Keine offene Position (AC-5)</h2>
+<h2>Wertentwicklung</h2>
+<div class="empty">Keine offenen Positionen.</div>
+
+</body>
+</html>
