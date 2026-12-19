@@ -933,3 +933,45 @@ def test_value_position_values_at_the_fetched_price() -> None:
 
     assert value.price == PricePoint(date(2026, 12, 5), Decimal("131.20"), PriceOrigin.FETCHED)
     assert value.market == Decimal("1968.00")
+
+
+# The purchase of the question of 2026-12-19 (ext-0017): the costs of the bank exceed the price.
+SMALL_BUY = Trade(
+    5, 1, TradeKind.BUY, date(2026, 12, 1), 1, Decimal("16.40"), Decimal("12.40"), None, None
+)
+
+
+def test_average_price_leaves_out_the_costs_that_the_average_cost_holds_as_in_ac_1() -> None:
+    position = value_position(WELT_ETF, [SMALL_BUY], [], today=LATER)
+
+    assert position.avg_price == Decimal("16.40")
+    assert position.avg_cost == Decimal("28.80")
+
+
+def test_average_price_counts_only_the_open_shares_by_fifo_as_in_ac_2() -> None:
+    first = Trade(
+        6, 1, TradeKind.BUY, date(2025, 2, 1), 10, Decimal("100.00"), Decimal("1.00"), None, None
+    )
+    second = Trade(
+        7, 1, TradeKind.BUY, date(2025, 3, 1), 10, Decimal("120.00"), Decimal("1.00"), None, None
+    )
+    sale = Trade(
+        8, 1, TradeKind.SELL, date(2025, 4, 1), 15, Decimal("130.00"), Decimal("1.00"), None, None
+    )
+
+    position = value_position(WELT_ETF, [first, second, sale], [], today=LATER)
+
+    assert position.quantity == 5
+    assert position.avg_price == Decimal("120.00")
+
+
+def test_closed_position_has_no_average_price_as_in_ac_4() -> None:
+    rest = Trade(
+        4, 1, TradeKind.SELL, date(2025, 11, 1), 3, Decimal("130.00"), Decimal(0), None, None
+    )
+
+    position = value_position(
+        WELT_ETF, [ORDER_1, ORDER_2, SALE, rest], [AT_130], today=VALUATION_DAY
+    )
+
+    assert position.avg_price is None
