@@ -247,6 +247,7 @@ ADJUSTED = [
     (SPLIT_DAY, Decimal("10.31")),
     (CLOSE_DAY, Decimal("10.50")),
 ]
+UNCONFIRMED = "Möglicher Split am 23.02.2026 nicht bestätigt: EODHD meldet keinen Split."
 
 
 def _store_fetched(
@@ -335,6 +336,7 @@ def test_an_unconfirmed_jump_leaves_the_prices(
 
     assert len(source.split_calls) == 1
     assert report.results[0].price is not None
+    assert report.results[0].note == UNCONFIRMED
     assert _fetched(connection, security_id) == [*UNADJUSTED, (CLOSE_DAY, Decimal("10.50"))]
 
 
@@ -343,11 +345,49 @@ def test_an_error_of_the_split_data_leaves_the_prices_and_the_fetch_goes_on(
 ) -> None:
     orderbook, source, security_id = _split_orderbook(connection, purchase_form)
     source.listings[STOCK_ISIN] = [STOCK_XETRA]
-    _buy_stock(orderbook, purchase_form)
+    # Named after the Welt-ETF, so its fetch comes after the failed split data.
+    _buy(orderbook, purchase_form, name="Zweit-Aktie", type="STOCK", isin=STOCK_ISIN)
     source.split_error = LIMIT_REACHED
 
     report = orderbook.fetch_prices()
 
     assert report.aborted is None
+    assert source.searches == [WELT_ISIN, STOCK_ISIN]
+    assert [r.security.name for r in report.results] == ["Welt-ETF", "Zweit-Aktie"]
     assert [r.price is not None for r in report.results] == [True, True]
+    assert [r.note for r in report.results] == [
+        f"Möglicher Split am 23.02.2026 nicht bestätigt: {LIMIT_REACHED}",
+        None,
+    ]
     assert _fetched(connection, security_id) == [*UNADJUSTED, (CLOSE_DAY, Decimal("10.50"))]
+
+
+def test_a_first_fetch_stores_its_year_adjusted_for_a_split_in_it(
+    connection: Connection, purchase_form: FormFactory
+) -> None:
+    source = FakePriceSource(
+        {WELT_ISIN: [SPLIT_LISTING]},
+        {("EUNL", "XETRA"): UNADJUSTED},
+        splits={("EUNL", "XETRA"): [(SPLIT_DAY, Decimal(1) / Decimal(25))]},
+    )
+    orderbook = _orderbook(connection, FETCH_DAY, source)
+    security_id = _buy(orderbook, purchase_form, date="2026-01-05", price="251,00")
+
+    report = orderbook.fetch_prices()
+
+    assert source.histories == [("EUNL", "XETRA", date(2025, 12, 15))]
+    assert source.split_calls == [("EUNL", "XETRA", date(2026, 2, 20))]
+    assert report.results[0].note is None
+    assert _fetched(connection, security_id) == ADJUSTED
+
+
+def test_the_note_names_the_earliest_of_several_unconfirmed_jumps(
+    connection: Connection, purchase_form: FormFactory
+) -> None:
+    orderbook, source, security_id = _split_orderbook(connection, purchase_form)
+    _store_fetched(connection, security_id, [(date(2026, 3, 2), Decimal("30.00"))])
+    source.split_answers = {}
+
+    report = orderbook.fetch_prices()
+
+    assert report.results[0].note == UNCONFIRMED
