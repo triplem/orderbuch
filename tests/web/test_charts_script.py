@@ -11,6 +11,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 CHARTS_JS = (
     Path(__file__).parents[2] / "src" / "orderbuch" / "adapters" / "web" / "static" / "charts.js"
 )
@@ -22,15 +24,28 @@ const vm = require("vm");
 const [scriptPath, scenarioJson] = process.argv.slice(1);
 const scenario = JSON.parse(scenarioJson);
 
-function element(spec) {
+function element(spec, parent) {
   const node = {
     id: spec.id,
     classes: spec.classes || [],
-    children: (spec.children || []).map(element),
+    attributes: Object.assign({}, spec.attributes),
+    parent: parent || null,
     textContent: spec.text || "",
   };
+  node.children = (spec.children || []).map(function (child) { return element(child, node); });
   node.classList = { contains: function (name) { return node.classes.includes(name); } };
+  node.getAttribute = function (name) {
+    return name in node.attributes ? node.attributes[name] : null;
+  };
+  node.setAttribute = function (name, value) { node.attributes[name] = String(value); };
   node.matches = function (selector) { return selects(node, selector); };
+  node.closest = function (selector) {
+    let current = node;
+    while (current && !selects(current, selector)) {
+      current = current.parent;
+    }
+    return current;
+  };
   node.querySelectorAll = function (selector) {
     return descendants(node).filter(function (n) { return selects(n, selector); });
   };
@@ -44,6 +59,9 @@ function selects(node, selector) {
   }
   if (selector.startsWith("#")) {
     return node.id === selector.slice(1);
+  }
+  if (selector.startsWith("[") && selector.endsWith("]")) {
+    return selector.slice(1, -1) in node.attributes;
   }
   throw new Error("the fake document knows no selector " + selector);
 }
@@ -103,9 +121,9 @@ const listeners = {};
 function on(type, listener) {
   (listeners[type] = listeners[type] || []).push(listener);
 }
-function fire(type, detail) {
+function fire(type, detail, target) {
   (listeners[type] || []).forEach(function (listener) {
-    listener({ type: type, detail: detail });
+    listener({ type: type, detail: detail, target: target });
   });
 }
 const document = {
@@ -133,10 +151,14 @@ drawn.length = 0;
 function find(id) {
   return document.getElementById(id);
 }
+// A click bubbles up to the document, whose listener sees the element clicked on as target.
+(scenario.clicks || []).forEach(function (id) {
+  fire("click", null, find(id));
+});
 if (scenario.theme) {
   colours = scenario.theme;
   fire("orderbuch:theme", null);
-} else {
+} else if ("target" in scenario) {
   fire("htmx:beforeSwap", { target: find(scenario.target), shouldSwap: scenario.shouldSwap });
   if (scenario.shouldSwap) {
     page = element(scenario.after);
@@ -150,8 +172,19 @@ const live = [page].concat(descendants(page))
 const tooltips = (scenario.tooltips || []).map(function (t) {
   return options[t.chart].tooltip.formatter(t.params);
 });
+const attributes = {};
+[page].concat(descendants(page)).forEach(function (n) {
+  if (Object.keys(n.attributes).length > 0) {
+    attributes[n.id] = n.attributes;
+  }
+});
 const outcome = {
-  disposed: disposed, drawn: drawn, live: live, options: options, tooltips: tooltips,
+  disposed: disposed,
+  drawn: drawn,
+  live: live,
+  options: options,
+  tooltips: tooltips,
+  attributes: attributes,
 };
 process.stdout.write(JSON.stringify(outcome));
 """
@@ -392,3 +425,188 @@ def test_price_chart_without_averages_draws_neither_line_as_in_ac_4() -> None:
 
     assert [s["name"] for s in option["series"]] == ["Kurs", "Kauf", "Verkauf"]
     assert option["legend"]["data"] == ["Kurs", "Kauf", "Verkauf"]
+
+
+RANGES = ["1W", "1M", "3M", "YTD", "1J", "5J"]
+# The open securities of the wireframe of ext-0018; the Beispiel-Aktie was bought this year.
+PERFORMANCE_DATA = {
+    "performance": {
+        "today": "2026-12-19",
+        "series": [
+            {
+                "label": "Welt-ETF",
+                "prices": [
+                    ["2025-12-18", 80.0],
+                    ["2026-09-18", 90.0],
+                    ["2026-10-01", 99.0],
+                    ["2026-12-18", 81.0],
+                ],
+            },
+            {"label": "Beispiel-Aktie", "prices": [["2026-02-02", 50.0], ["2026-12-18", 55.0]]},
+        ],
+    }
+}
+
+
+def _range_button(key: str, pressed: bool) -> dict[str, Any]:
+    attributes = {"data-range": key, "aria-pressed": "true" if pressed else "false"}
+    return {"id": f"range-{key}", "attributes": attributes, "children": [{"id": f"label-{key}"}]}
+
+
+def performance_page(data: dict[str, Any]) -> dict[str, Any]:
+    """The section of the analysis with its buttons, 1J chosen as the page delivers them."""
+    ranges = {"id": "ranges", "children": [_range_button(key, key == "1J") for key in RANGES]}
+    return {
+        "id": "page",
+        "children": [
+            {"id": "chart-data", "text": json.dumps(data)},
+            ranges,
+            {"id": "performance-chart", "classes": ["chart"]},
+        ],
+    }
+
+
+def run_performance(
+    data: dict[str, Any] = PERFORMANCE_DATA,
+    clicks: tuple[str, ...] = (),
+    theme: dict[str, str] | None = None,
+) -> Any:
+    """Draws the section in the light theme, clicks the given elements and maybe switches."""
+    scenario: dict[str, Any] = {
+        "before": performance_page(data),
+        "colours": LIGHT,
+        "clicks": list(clicks),
+    }
+    if theme is not None:
+        scenario["theme"] = theme
+    return run_node(HARNESS, str(CHARTS_JS), scenario)
+
+
+def _performance_option(outcome: Any) -> dict[str, Any]:
+    option: dict[str, Any] = outcome["options"]["performance-chart"]
+    return option
+
+
+def _lines(option: dict[str, Any]) -> dict[str, list[tuple[str, object]]]:
+    return {
+        s["name"]: [(day, pytest.approx(pct)) for day, pct in s["data"]] for s in option["series"]
+    }
+
+
+def _start_of(today: str, key: str) -> str:
+    data = {"performance": {"today": today, "series": PERFORMANCE_DATA["performance"]["series"]}}
+    option = _performance_option(run_performance(data, clicks=(f"range-{key}",)))
+    start: str = option["xAxis"]["min"]
+    return start
+
+
+@pytest.mark.parametrize(
+    ("today", "key", "start"),
+    [
+        ("2026-12-19", "1W", "2026-12-12"),
+        ("2026-12-19", "1M", "2026-11-19"),
+        ("2026-12-19", "3M", "2026-09-19"),
+        ("2026-12-19", "YTD", "2025-12-31"),
+        ("2026-12-19", "1J", "2025-12-19"),
+        ("2026-12-19", "5J", "2021-12-19"),
+        ("2026-03-03", "1W", "2026-02-24"),
+        ("2026-01-05", "1M", "2025-12-05"),
+        ("2024-03-31", "1M", "2024-02-29"),
+        ("2026-05-31", "3M", "2026-02-28"),
+        ("2024-02-29", "1J", "2023-02-28"),
+        ("2024-02-29", "5J", "2019-02-28"),
+        ("2026-01-01", "YTD", "2025-12-31"),
+    ],
+)
+def test_range_starts_on_the_day_of_the_spec(today: str, key: str, start: str) -> None:
+    assert _start_of(today, key) == start
+
+
+def test_performance_chart_draws_one_line_per_security_from_100_in_one_year() -> None:
+    option = _performance_option(run_performance())
+
+    assert [s["name"] for s in option["series"]] == ["Welt-ETF", "Beispiel-Aktie"]
+    for series in option["series"]:
+        assert series["type"] == "line"
+        assert series["symbol"] == "none"
+        assert series["data"][0][1] == 100
+    assert option["xAxis"]["min"] == "2025-12-19"
+    assert option["xAxis"]["max"] == "2026-12-19"
+    assert option["yAxis"]["scale"] is True
+
+
+def test_line_with_a_price_before_the_start_begins_at_the_start_as_in_ac_3() -> None:
+    lines = _lines(_performance_option(run_performance()))
+
+    # The basis is the price of 18.12.2025, the last one on or before the start.
+    assert lines["Welt-ETF"] == [
+        ("2025-12-19", 100),
+        ("2026-09-18", 112.5),
+        ("2026-10-01", 123.75),
+        ("2026-12-18", 101.25),
+    ]
+
+
+def test_line_without_a_price_before_the_start_begins_at_its_first_price_as_in_ac_4() -> None:
+    lines = _lines(_performance_option(run_performance()))
+
+    assert lines["Beispiel-Aktie"] == [("2026-02-02", 100), ("2026-12-18", 110)]
+
+
+def test_performance_chart_marks_100_with_a_dashed_line_in_the_muted_colour() -> None:
+    option = _performance_option(run_performance(theme=DARK))
+
+    mark = option["series"][0]["markLine"]
+    assert mark["data"] == [{"yAxis": 100}]
+    assert mark["lineStyle"]["type"] == "dashed"
+    assert mark["lineStyle"]["color"] == DARK["--muted"]
+    assert option["legend"]["textStyle"]["color"] == DARK["--fg"]
+    assert option["yAxis"]["axisLabel"]["color"] == DARK["--muted"]
+
+
+def test_click_on_3m_redraws_from_its_start_and_presses_its_button() -> None:
+    outcome = run_performance(clicks=("label-3M",))
+
+    option = _performance_option(outcome)
+    assert outcome["drawn"] == ["performance-chart"]
+    assert option["xAxis"]["min"] == "2026-09-19"
+    assert _lines(option) == {
+        "Welt-ETF": [("2026-09-19", 100), ("2026-10-01", 110), ("2026-12-18", 90)],
+        "Beispiel-Aktie": [("2026-09-19", 100), ("2026-12-18", 110)],
+    }
+    pressed = {key: outcome["attributes"][f"range-{key}"]["aria-pressed"] for key in RANGES}
+    assert pressed == {key: "true" if key == "3M" else "false" for key in RANGES}
+
+
+def test_click_beside_the_buttons_keeps_the_chart() -> None:
+    outcome = run_performance(clicks=("ranges",))
+
+    assert outcome["drawn"] == []
+    assert outcome["attributes"]["range-1J"]["aria-pressed"] == "true"
+
+
+def test_theme_switch_keeps_the_chosen_range_as_in_ac_6() -> None:
+    outcome = run_performance(clicks=("range-3M",), theme=DARK)
+
+    option = _performance_option(outcome)
+    assert outcome["disposed"] == ["performance-chart"]
+    assert option["xAxis"]["min"] == "2026-09-19"
+    assert option["xAxis"]["axisLabel"]["color"] == DARK["--muted"]
+    assert outcome["attributes"]["range-3M"]["aria-pressed"] == "true"
+
+
+def test_performance_tooltip_names_day_security_and_percent_as_in_ac_3() -> None:
+    params = [
+        {"marker": "*", "seriesName": "Welt-ETF", "value": ["2026-11-14", 108.4]},
+        {"marker": "+", "seriesName": "Beispiel-Aktie", "value": ["2026-11-14", 95]},
+    ]
+    scenario = {
+        "before": performance_page(PERFORMANCE_DATA),
+        "colours": LIGHT,
+        "theme": LIGHT,
+        "tooltips": [{"chart": "performance-chart", "params": params}],
+    }
+
+    [tooltip] = run_node(HARNESS, str(CHARTS_JS), scenario)["tooltips"]
+
+    assert tooltip == "14.11.2026<br>*Welt-ETF: 108,40 %<br>+Beispiel-Aktie: 95,00 %"

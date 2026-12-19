@@ -339,3 +339,77 @@ def test_performance_without_open_positions_as_in_ac_5(client: TestClient) -> No
 
 def test_empty_analysis_has_no_performance(client: TestClient) -> None:
     assert PERFORMANCE not in _page(client)
+
+
+RANGE_KEYS = ["1W", "1M", "3M", "YTD", "1J", "5J"]
+RANGES = '<div class="ranges" role="group" aria-label="Zeitraum">'
+FIRST_PRICE_NOTE = (
+    "Jede Linie steht am Beginn des Zeitraums auf 100 %. Ein Papier ohne Kurs am Beginn "
+    "beginnt mit seinem ersten Kurs im Zeitraum bei 100 %."
+)
+
+
+def _range_button(key: str) -> str:
+    pressed = "true" if key == "1J" else "false"
+    return f'<button type="button" data-range="{key}" aria-pressed="{pressed}">{key}</button>'
+
+
+def test_performance_has_the_six_ranges_with_one_year_chosen_as_in_ac_3(
+    client: TestClient,
+) -> None:
+    _performance_depot(client)
+
+    section = _performance(_page(client))
+
+    assert RANGES in section
+    buttons = re.findall(r"<button [^>]*data-range=[^>]*>[^<]*</button>", section)
+    assert buttons == [_range_button(key) for key in RANGE_KEYS]
+    assert section.index(RANGES) < section.index('id="performance-chart"')
+
+
+def test_performance_has_a_chart_and_the_note_of_ac_4(client: TestClient) -> None:
+    _performance_depot(client)
+
+    section = _performance(_page(client))
+
+    assert re.search(
+        r'<div id="performance-chart" class="chart" role="img" aria-label="[^"]+">', section
+    )
+    assert FIRST_PRICE_NOTE in section
+    assert section.index('id="performance-chart"') < section.index(FIRST_PRICE_NOTE)
+
+
+def test_chart_data_holds_today_and_the_prices_of_every_open_security(
+    client: TestClient,
+) -> None:
+    _performance_depot(client)
+
+    performance = _chart_data(_page(client))["performance"]
+
+    assert performance["today"] == "2026-12-08"
+    assert performance["series"] == [
+        {
+            "label": "Beispiel-Aktie",
+            "prices": [["2026-02-02", Decimal("120.00")], ["2026-12-07", Decimal("110.00")]],
+        },
+        {
+            "label": "Welt-ETF",
+            "prices": [
+                ["2025-06-02", Decimal("80.00")],
+                ["2026-06-01", Decimal("100.00")],
+                ["2026-12-07", Decimal("88.00")],
+            ],
+        },
+    ]
+
+
+def test_performance_without_open_positions_has_neither_ranges_nor_chart(
+    client: TestClient,
+) -> None:
+    assert client.post("/purchases", data=OLD_FIELDS).status_code == 303
+    assert client.post("/positions/1/sales", data=OLD_SALE).status_code == 303
+
+    section = _performance(_page(client))
+
+    assert RANGES not in section
+    assert "performance-chart" not in section
