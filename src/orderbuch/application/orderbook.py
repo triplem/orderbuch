@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from orderbuch.domain.fifo import Uncovered, allocate_fifo
@@ -30,6 +30,7 @@ from orderbuch.domain.model import (
     TradeKind,
     Unread,
 )
+from orderbuch.domain.performance import Performance, performance
 from orderbuch.domain.ports import (
     Clock,
     ImportReader,
@@ -78,12 +79,16 @@ UNKNOWN_FILE = "keine bekannte Dateiart"
 
 @dataclass(frozen=True)
 class Analysis:
-    """The series of the page Auswertung; gains lists every position, largest total gain first."""
+    """The series of the page Auswertung; gains lists every position, largest total gain first.
+
+    performance lists the open positions only, by name.
+    """
 
     history: list[HistoryPoint]
     by_security: list[Share]
     by_type: list[Share]
     gains: list[PositionValue]
+    performance: list[Performance] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,11 @@ def _store_dividend(uow: UnitOfWork, row: ImportRow) -> None:
     assert security.id is not None  # noqa: S101 - a stored security always has an id
     note = f"Kupon Ref. {d.reference}" if d.reference else None
     uow.dividends.add(Dividend(None, security.id, d.date, d.amount, note))
+
+
+def _performance(position: PositionValue, data: SecurityData, today: date) -> Performance:
+    series = price_series(data.trades, data.manual, data.fetched)
+    return performance(position, [(d, p) for d, p, _ in series], today)
 
 
 class Orderbook:
@@ -554,13 +564,18 @@ class Orderbook:
                 for s in uow.securities.all()
                 if s.id is not None
             ]
-        history = depot_history(holdings, self._clock.today())
+        today = self._clock.today()
+        history = depot_history(holdings, today)
         if not history:
             return None
         positions = self.depot(include_closed=True).positions
+        data = {h.security.id: h for h in holdings}
         return Analysis(
             history,
             by_security=allocation(positions, "security"),
             by_type=allocation(positions, "type"),
             gains=sort_positions(positions, DepotColumn.TOTAL_GAIN, descending=True),
+            performance=[
+                _performance(p, data[p.security.id], today) for p in positions if not p.closed
+            ],
         )

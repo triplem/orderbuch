@@ -255,3 +255,87 @@ def test_analysis_has_a_place_for_the_rings_and_the_bars(valuation_client: TestC
     assert 'id="security-chart"' in page
     assert 'id="type-chart"' in page
     assert 'id="gain-chart"' in page
+
+
+PERFORMANCE = "<h2>Wertentwicklung</h2>"
+PERFORMANCE_HEADINGS = (
+    "<tr><th>Wertpapier</th><th>Kurs (€)</th><th>YTD (%)</th>"
+    "<th>Abstand zum 52-W.-Hoch (%)</th><th>Seit Kauf (%)</th></tr>"
+)
+# The Welt-ETF of AC-1 of ext-0018, moved to the clock of the client on 08.12.2026.
+PERFORMANCE_WELT = ORDER_1_FIELDS | {"date": "2025-06-02", "price": "80,00"}
+PERFORMANCE_PRICES = [
+    {"date": "2026-06-01", "price": "100,00"},
+    {"date": "2026-12-07", "price": "88,00"},
+]
+PERFORMANCE_WELT_ROW = (
+    '<tr><td><a href="/positions/1">Welt-ETF</a></td><td>88,00</td>'
+    '<td class="pos">10,00</td><td class="neg">\N{MINUS SIGN}12,00</td>'
+    '<td class="pos">10,00</td></tr>'
+)
+# Bought this year, so it has no price on or before the end of the year before (AC-2).
+PERFORMANCE_STOCK = EXAMPLE_STOCK_FIELDS | {"date": "2026-02-02", "price": "120,00"}
+PERFORMANCE_STOCK_PRICE = {"date": "2026-12-07", "price": "110,00"}
+PERFORMANCE_STOCK_ROW = (
+    '<tr><td><a href="/positions/2">Beispiel-Aktie</a></td><td>110,00</td>'
+    '<td>\N{EN DASH}</td><td class="neg">\N{MINUS SIGN}8,33</td>'
+    '<td class="neg">\N{MINUS SIGN}8,33</td></tr>'
+)
+STORED_ONLY = "Es zählen nur gespeicherte Kurse; ältere werden nicht nachgeladen"
+NO_OPEN = '<div class="empty">Keine offenen Positionen.</div>'
+
+
+def _performance(page: str) -> str:
+    # The section ends before the data of the charts, whose gains name closed positions too.
+    start = page.index(PERFORMANCE)
+    return page[start : page.index('<script type="application/json"', start)]
+
+
+def _performance_depot(client: TestClient) -> None:
+    assert client.post("/purchases", data=PERFORMANCE_WELT).status_code == 303
+    for price in PERFORMANCE_PRICES:
+        assert client.post("/positions/1/prices", data=price).status_code == 303
+    assert client.post("/purchases", data=PERFORMANCE_STOCK).status_code == 303
+    assert client.post("/positions/2/prices", data=PERFORMANCE_STOCK_PRICE).status_code == 303
+
+
+def test_performance_shows_the_row_of_ac_1(client: TestClient) -> None:
+    _performance_depot(client)
+
+    section = _performance(_page(client))
+
+    assert PERFORMANCE_HEADINGS in section
+    assert PERFORMANCE_WELT_ROW in section
+
+
+def test_performance_shows_a_dash_and_the_note_of_ac_2(client: TestClient) -> None:
+    _performance_depot(client)
+
+    section = _performance(_page(client))
+
+    assert PERFORMANCE_STOCK_ROW in section
+    assert STORED_ONLY in section
+
+
+def test_performance_lists_the_open_positions_by_name(client: TestClient) -> None:
+    _performance_depot(client)
+
+    section = _performance(_page(client))
+
+    assert section.index("Beispiel-Aktie") < section.index("Welt-ETF")
+    assert NO_OPEN not in section
+
+
+def test_performance_without_open_positions_as_in_ac_5(client: TestClient) -> None:
+    assert client.post("/purchases", data=OLD_FIELDS).status_code == 303
+    assert client.post("/positions/1/sales", data=OLD_SALE).status_code == 303
+
+    section = _performance(_page(client))
+
+    assert NO_OPEN in section
+    assert "<table>" not in section
+    assert "Alt-Aktie" not in section
+
+
+def test_empty_analysis_has_no_performance(client: TestClient) -> None:
+    assert PERFORMANCE not in _page(client)
