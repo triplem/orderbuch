@@ -1,0 +1,40 @@
+{
+  "id": "20261219T2209Z-b01d",
+  "item": "ext-0020",
+  "increment": "INC-1",
+  "project": "orderbuch",
+  "started_by": "human/triplem",
+  "started_by_email": "160079+triplem@users.noreply.github.com",
+  "harness": "claude-code",
+  "model": "claude-opus-5-5",
+  "sandbox": "srt",
+  "policy": "sha256:165f289faebecc3379a4339ea6c876f81a31d351a4dba0dc67566ec3f3b6adf1",
+  "outcome": "completed",
+  "synapse_version": "v1.6.0-210-gb68c6bcc",
+  "task_sha256": "sha256:1d690d3325c421abf5a4fc875ba3bc8d84766484619741d3da2f950db4af194f",
+  "tree_start": "a9f2b70584437316e66a73f2580cf6e6140a7a63",
+  "tree_end": "3bc2a2e31036df688fdb5059276a4d6aae1000f9",
+  "harness_version": "2.1.332 (Claude Code)",
+  "model_reported": "claude-opus-5-5",
+  "limits": {
+    "turns": 50,
+    "minutes": 60,
+    "cost_usd": 10
+  },
+  "hook_refusals": 0,
+  "transcript": "removed",
+  "started_at": "2026-12-19T22:09:22Z",
+  "ended_at": "2026-12-19T22:17:30Z",
+  "egress": "verified",
+  "verify": "not-configured",
+  "cost_usd": 1.6790116000000004,
+  "cost_source": "harness",
+  "usage": {
+    "input": 64,
+    "output": 24618,
+    "cache_read": 2428098,
+    "cache_write": 87597
+  },
+  "turns": 33,
+  "duration_ms": 485087
+}
