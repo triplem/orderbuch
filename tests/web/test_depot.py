@@ -7,14 +7,16 @@ from test_position import ORDER_2_FIELDS, _sell_the_rest, _text, _welt_etf_of_ex
 from test_prices import AT_130
 from test_sales import _post_sale
 
+from orderbuch.domain.model import DepotColumn
+
 MINUS = "\N{MINUS SIGN}"
 DASH = "\N{EN DASH}"
 HX = {"HX-Request": "true"}
 # Without values in the address the depot stands by name A to Z, marked in its heading.
 HEADER = (
     "Wertpapier \N{BLACK UP-POINTING TRIANGLE} Stück Aktueller Kurs (€) Einstand (€)"
-    " Marktwert (€) Gewinn (€) Gewinn (%) Realisiert (€) Dividenden (€) Gesamt (€) Gesamt (%)"
-    " Rendite p. a. (%)"
+    " Marktwert (€) Gewinn (€) Gewinn (%) Abstand zum Ø-Kaufkurs (%) Realisiert (€)"
+    " Dividenden (€) Gesamt (€) Gesamt (%) Rendite p. a. (%)"
 )
 
 # The second position of the wireframe, valued at its order price.
@@ -30,7 +32,7 @@ STOCK_FIELDS = ORDER_1_FIELDS | {
 
 STOCK_ROW = (
     f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00"
-    f" 0,00 0,00 {MINUS}100,00 {MINUS}10,00 {MINUS}5,77"
+    f" 0,00 0,00 0,00 {MINUS}100,00 {MINUS}10,00 {MINUS}5,77"
 )
 
 
@@ -61,8 +63,8 @@ def test_depot_shows_a_row_per_position_sorted_by_name_and_the_sum(client: TestC
     assert rows == [
         HEADER,
         STOCK_ROW,
-        "Welt-ETF ETF 15 130,00 manuell 1.602,00 1.950,00 348,00 21,72 0,00 0,00 348,00 21,72"
-        " 12,52",
+        "Welt-ETF ETF 15 130,00 manuell 1.602,00 1.950,00 348,00 21,72 21,88 0,00 0,00 348,00"
+        " 21,72 12,52",
         "Summe 2.602,00 2.850,00 248,00 9,53 0,00 0,00 248,00 9,53 5,48",
     ]
 
@@ -140,12 +142,12 @@ OLD_FIELDS = ORDER_1_FIELDS | {
 OLD_SALE = {"date": "2025-05-02", "quantity": "10", "price": "55,00", "costs": "0"}
 OPEN_ROWS = [
     STOCK_ROW,
-    "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 0,00 466,00 29,09 46,03",
+    "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 8,33 436,60 0,00 466,00 29,09 46,03",
     # The return per year of the sum counts the payments of the Alt-Aktie, also when hidden.
     f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 486,60 0,00 416,00 13,41 15,01",
 ]
 CLOSED_ROW = (
-    f"Alt-Aktie Aktie geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH}"
+    f"Alt-Aktie Aktie geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH} {DASH}"
     f" 50,00 0,00 50,00 10,00 {DASH}"
 )
 
@@ -272,7 +274,8 @@ def test_depot_shows_dividends_and_totals_of_wireframe_3(client: TestClient) -> 
     assert rows == [
         HEADER,
         STOCK_ROW,
-        "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 10,60 476,60 29,75 47,37",
+        "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 8,33 436,60 10,60 476,60 29,75"
+        " 47,37",
         f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 436,60 10,60 376,60 14,47 14,30",
     ]
 
@@ -298,7 +301,7 @@ def test_depot_says_how_the_total_is_computed(client: TestClient) -> None:
 APRIL_STOCK_FIELDS = STOCK_FIELDS | {"date": "2025-04-01"}
 APRIL_STOCK_ROW = (
     f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00"
-    f" 0,00 0,00 {MINUS}100,00 {MINUS}10,00 {DASH}"
+    f" 0,00 0,00 0,00 {MINUS}100,00 {MINUS}10,00 {DASH}"
 )
 
 
@@ -318,7 +321,8 @@ def test_depot_shows_the_return_per_year_of_wireframe_2_as_in_ac_3(
     assert rows == [
         HEADER,
         APRIL_STOCK_ROW,
-        "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 436,60 10,60 476,60 29,75 59,11",
+        "Welt-ETF ETF 3 130,00 manuell 360,60 390,00 29,40 8,15 8,33 436,60 10,60 476,60 29,75"
+        " 59,11",
         f"Summe 1.360,60 1.290,00 {MINUS}70,60 {MINUS}5,19 436,60 10,60 376,60 14,47 22,57",
     ]
 
@@ -346,7 +350,8 @@ def test_depot_says_how_the_return_per_year_is_computed(valuation_client: TestCl
 
 # The Welt-ETF sold completely on the valuation day, as in AC-4.
 CLOSED_ETF_ROW = (
-    f"Welt-ETF ETF geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH} 480,00 10,60 490,60 30,62 60,72"
+    f"Welt-ETF ETF geschlossen 0 {DASH} {DASH} {DASH} {DASH} {DASH} {DASH} 480,00 10,60 490,60"
+    " 30,62 60,72"
 )
 AC_4_SUM = f"Summe 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00 480,00 10,60 390,60 15,01 23,40"
 
@@ -362,3 +367,78 @@ def test_depot_counts_the_payments_of_a_hidden_closed_position_as_in_ac_4(
 
     assert hidden == [HEADER, APRIL_STOCK_ROW, AC_4_SUM]
     assert shown == [HEADER, APRIL_STOCK_ROW, CLOSED_ETF_ROW, AC_4_SUM]
+
+
+# The examples of ext-0020: three securities bought at 16,40, priced below, above and on it,
+# and the Alt-Aktie sold completely.
+GAP_PRICES = {"Alpha-ETF": "15,06", "Beta-Aktie": "19,42", "Gamma-Aktie": "16,40"}
+GAP_ISINS = {
+    "Alpha-ETF": "IE00B3YLTY66",
+    "Beta-Aktie": "DE0007164600",
+    "Gamma-Aktie": "IE00B4L5Y983",
+}
+BELOW = '<span class="tag below">unter Ø-Kaufkurs</span>'
+
+
+def _depot_around_the_avg_price(client: TestClient) -> None:
+    for security_id, (name, price) in enumerate(GAP_PRICES.items(), start=1):
+        fields = STOCK_FIELDS | {"name": name, "isin": GAP_ISINS[name], "price": "16,40"}
+        assert client.post("/purchases", data=fields).status_code == 303
+        manual = AT_130 | {"price": price}
+        assert client.post(f"/positions/{security_id}/prices", data=manual).status_code == 303
+    assert client.post("/purchases", data=OLD_FIELDS).status_code == 303
+    assert client.post("/positions/4/sales", data=OLD_SALE).status_code == 303
+
+
+def _gap_cells(page: str) -> dict[str, tuple[str, str]]:
+    """The class and the text of the cell below the heading of the gap, by the name of the row."""
+    index = list(DepotColumn).index(DepotColumn.AVG_PRICE_GAP)
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.DOTALL)[1:]
+    cells = [re.findall(r'<td(?: class="([^"]*)")?>(.*?)</td>', row, re.DOTALL) for row in rows]
+    return {_text(row[0][1]).split()[0]: (row[index][0], _text(row[index][1])) for row in cells}
+
+
+def test_depot_shows_the_gap_behind_the_gain_in_percent_as_in_ac_1(client: TestClient) -> None:
+    _depot_around_the_avg_price(client)
+
+    heading = _rows(client.get("/").text)[0]
+
+    assert "Gewinn (%) Abstand zum Ø-Kaufkurs (%) Realisiert (€)" in heading
+
+
+def test_depot_colours_the_gap_as_in_ac_1_and_ac_2(client: TestClient) -> None:
+    _depot_around_the_avg_price(client)
+
+    cells = _gap_cells(client.get("/").text)
+
+    assert cells == {
+        "Alpha-ETF": ("neg", f"{MINUS}8,17"),
+        "Beta-Aktie": ("pos", "18,41"),
+        "Gamma-Aktie": ("", "0,00"),
+        "Summe": ("", ""),
+    }
+
+
+def test_only_the_position_below_its_avg_price_is_marked_as_in_ac_1_and_ac_2(
+    client: TestClient,
+) -> None:
+    _depot_around_the_avg_price(client)
+
+    page = client.get("/?closed=1").text
+
+    rows = _rows(page)
+    assert rows[1].startswith("Alpha-ETF Aktie unter Ø-Kaufkurs 20 15,06 manuell")
+    assert page.count(BELOW) == 1
+    assert [row.split()[0] for row in rows if "unter Ø-Kaufkurs" in row] == ["Alpha-ETF"]
+
+
+def test_closed_position_shows_a_dash_and_the_sum_row_an_empty_cell_as_in_ac_3(
+    client: TestClient,
+) -> None:
+    _depot_around_the_avg_price(client)
+
+    page = client.get("/?closed=1").text
+
+    assert _rows(page)[2] == CLOSED_ROW
+    assert _gap_cells(page)["Alt-Aktie"] == ("", DASH)
+    assert _gap_cells(page)["Summe"] == ("", "")

@@ -91,7 +91,8 @@ def test_fetch_lists_the_stored_price_and_values_the_table_with_it(
         "Abruf vom 15.12.2026",
         "Welt-ETF: 98,76 € vom 14.12.2026",
     ]
-    assert "Welt-ETF ETF 10 98,76 abgerufen 1.001,00 987,60" in _text(fragment)
+    # 98,76 lies below the price of the purchase, so the name carries the mark of ext-0020.
+    assert "Welt-ETF ETF unter Ø-Kaufkurs 10 98,76 abgerufen 1.001,00 987,60" in _text(fragment)
 
 
 def test_the_depot_page_marks_a_fetched_price(fetch_client: TestClient) -> None:

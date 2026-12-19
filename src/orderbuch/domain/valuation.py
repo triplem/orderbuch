@@ -51,6 +51,8 @@ class PositionValue:
     market: Decimal | None
     gain: Decimal
     gain_pct: Decimal | None
+    # Against avg_price without costs, so it shows where the price stands, unlike gain_pct.
+    avg_price_gap: Decimal | None
     price: PricePoint
     orders: list[OrderValue]
     realized: Decimal
@@ -197,11 +199,11 @@ def value_position(
     realized = sum((sale.gain for sale in sales), Decimal(0))
     quantity = sum(lot.open for lot in allocation.lots)
     open_lots = [lot for lot in allocation.lots if lot.open]
-    avg_price = (
-        sum((lot.open * lot.purchase.price for lot in open_lots), Decimal(0)) / quantity
-        if quantity
-        else None
-    )
+    open_price = sum((lot.open * lot.purchase.price for lot in open_lots), Decimal(0))
+    avg_price = open_price / quantity if quantity else None
+    # From the sum, not from avg_price: a quotient such as 1.600,00 / 15 is not exact, and
+    # dividing by it again would turn a gap of 21,875 % into one shown as 21,87.
+    avg_price_gap = (quantity * point.price - open_price) / open_price if open_price else None
     cost = sum((o.cost for o in orders), Decimal(0))
     market = quantity * point.price if quantity else None
     gain = market - cost if market is not None else Decimal(0)
@@ -217,6 +219,7 @@ def value_position(
         market,
         gain,
         gain / cost if quantity else None,
+        avg_price_gap,
         point,
         orders,
         realized,
@@ -326,6 +329,7 @@ _OPEN_SHARE_COLUMNS = frozenset(
         DepotColumn.MARKET_VALUE,
         DepotColumn.GAIN,
         DepotColumn.GAIN_PCT,
+        DepotColumn.AVG_PRICE_GAP,
     }
 )
 
@@ -336,6 +340,7 @@ _SORT_KEYS: dict[DepotColumn, Callable[[PositionValue], Decimal | int | None]] =
     DepotColumn.MARKET_VALUE: lambda p: p.market,
     DepotColumn.GAIN: lambda p: p.gain,
     DepotColumn.GAIN_PCT: lambda p: p.gain_pct,
+    DepotColumn.AVG_PRICE_GAP: lambda p: p.avg_price_gap,
     DepotColumn.REALIZED: lambda p: p.realized,
     DepotColumn.DIVIDENDS: lambda p: p.dividends,
     DepotColumn.TOTAL_GAIN: lambda p: p.total_gain,

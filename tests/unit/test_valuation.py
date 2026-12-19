@@ -1,5 +1,5 @@
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 
@@ -703,6 +703,7 @@ A, B, W = "Alt-Aktie", "Beispiel-Aktie", "Welt-ETF"
         (DepotColumn.MARKET_VALUE, [W, B, A], [B, W, A]),
         (DepotColumn.GAIN, [B, W, A], [W, B, A]),
         (DepotColumn.GAIN_PCT, [B, W, A], [W, B, A]),
+        (DepotColumn.AVG_PRICE_GAP, [B, W, A], [W, B, A]),
         (DepotColumn.REALIZED, [B, A, W], [W, A, B]),
         (DepotColumn.DIVIDENDS, [A, B, W], [W, A, B]),
         (DepotColumn.TOTAL_GAIN, [B, A, W], [W, A, B]),
@@ -722,7 +723,7 @@ def test_sort_positions_by_every_column_in_both_directions(
     assert [p.security.name for p in down] == descending
 
 
-def test_depot_columns_are_the_twelve_columns_of_the_depot() -> None:
+def test_depot_columns_are_the_thirteen_columns_of_the_depot() -> None:
     assert [c.value for c in DepotColumn] == [
         "name",
         "quantity",
@@ -731,6 +732,7 @@ def test_depot_columns_are_the_twelve_columns_of_the_depot() -> None:
         "market_value",
         "gain",
         "gain_pct",
+        "avg_price_gap",
         "realized",
         "dividends",
         "total_gain",
@@ -975,3 +977,71 @@ def test_closed_position_has_no_average_price_as_in_ac_4() -> None:
     )
 
     assert position.avg_price is None
+
+
+# The examples of ext-0020: bought at 16,40 and priced below, above and on that price.
+SPDR = Security(5, "IE00B3YLTY66", "SPDR ACWI IMI", SecurityType.ETF)
+SPDR_BUY = Trade(
+    9, 5, TradeKind.BUY, date(2025, 6, 2), 10, Decimal("16.40"), Decimal("1.00"), None, None
+)
+
+
+def _spdr_at(price: str) -> PositionValue:
+    return value_position(
+        SPDR, [SPDR_BUY], [ManualPrice(5, VALUATION_DAY, Decimal(price))], today=VALUATION_DAY
+    )
+
+
+@pytest.mark.parametrize(
+    ("price", "percent"),
+    [("15.06", "-8.17"), ("19.42", "18.41"), ("16.40", "0.00")],
+)
+def test_avg_price_gap_of_ac_1_and_ac_2_rounds_to_the_percent_of_the_intent(
+    price: str, percent: str
+) -> None:
+    gap = _spdr_at(price).avg_price_gap
+
+    assert gap is not None
+    assert (gap * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) == Decimal(percent)
+
+
+def test_avg_price_gap_is_not_rounded() -> None:
+    assert _spdr_at("15.06").avg_price_gap == Decimal("-1.34") / Decimal("16.40")
+    assert _spdr_at("16.40").avg_price_gap == 0
+
+
+def test_avg_price_gap_compares_with_the_average_price_without_costs() -> None:
+    position = value_position(WELT_ETF, [ORDER_1, ORDER_2], [AT_130], today=VALUATION_DAY)
+
+    # 15 shares bought at 1.600,00 without costs: 130,00 is 21,875 % above 106,67, exactly,
+    # although 1.600,00 / 15 has no exact Decimal, so the gap shows as 21,88 (ADR-0005).
+    assert position.avg_price_gap == Decimal("0.21875")
+
+
+def test_closed_position_has_no_avg_price_gap_as_in_ac_3() -> None:
+    closed = value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], today=VALUATION_DAY)
+
+    assert closed.avg_price_gap is None
+
+
+@pytest.mark.parametrize(
+    ("descending", "names"),
+    [
+        (False, ["SPDR ACWI IMI", "apfel AG", B, W, A]),
+        (True, [W, "apfel AG", B, "SPDR ACWI IMI", A]),
+    ],
+)
+def test_sort_by_avg_price_gap_puts_the_closed_position_last_as_in_ac_4(
+    descending: bool, names: list[str]
+) -> None:
+    # apfel AG and Beispiel-Aktie stand on their average price, so they stand by name.
+    lower = Security(3, "US0378331005", "apfel AG", SecurityType.STOCK)
+    positions = [
+        *_depot_to_sort(),
+        _spdr_at("15.06"),
+        value_position(lower, [APRIL_STOCK_ORDER], [], today=VALUATION_DAY),
+    ]
+
+    ordered = sort_positions(positions, DepotColumn.AVG_PRICE_GAP, descending=descending)
+
+    assert [p.security.name for p in ordered] == names

@@ -4,7 +4,15 @@ from html import unescape
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
-from test_depot import HX, OLD_FIELDS, OLD_SALE, _depot_of_ac_3, _rows
+from test_depot import (
+    BELOW,
+    HX,
+    OLD_FIELDS,
+    OLD_SALE,
+    _depot_around_the_avg_price,
+    _depot_of_ac_3,
+    _rows,
+)
 from test_position import _text
 
 from orderbuch.adapters.web.app import DepotView, depot_url, parse_view
@@ -22,6 +30,7 @@ LABELS = [
     (DepotColumn.MARKET_VALUE, "Marktwert (€)"),
     (DepotColumn.GAIN, "Gewinn (€)"),
     (DepotColumn.GAIN_PCT, "Gewinn (%)"),
+    (DepotColumn.AVG_PRICE_GAP, "Abstand zum Ø-Kaufkurs (%)"),
     (DepotColumn.REALIZED, "Realisiert (€)"),
     (DepotColumn.DIVIDENDS, "Dividenden (€)"),
     (DepotColumn.TOTAL_GAIN, "Gesamt (€)"),
@@ -344,7 +353,7 @@ def test_depot_without_realized_and_dividends_leaves_them_out_everywhere_as_in_a
     table = _table(_page(valuation_client, "/?hide=realized,dividends&closed=1"))
 
     assert table == _without(full, DepotColumn.REALIZED, DepotColumn.DIVIDENDS)
-    assert [len(row) for row in table] == [10] * 5
+    assert [len(row) for row in table] == [11] * 5
     assert table[-1][0] == "Summe"
     assert "Realisiert (€)" not in table[0]
     assert "Dividenden (€)" not in table[0]
@@ -486,7 +495,7 @@ def test_headings_keep_the_hidden_columns_in_their_links(valuation_client: TestC
 
     assert _link(page, "Gewinn (%)") == "/?sort=gain_pct&dir=asc&hide=realized&closed=1"
     assert _link(page, "Wertpapier") == "/?sort=name&dir=desc&hide=realized&closed=1"
-    assert len(_table(sorted_page)[0]) == 11
+    assert len(_table(sorted_page)[0]) == 12
 
 
 def test_menu_keeps_the_sort_and_the_closed_positions(valuation_client: TestClient) -> None:
@@ -509,3 +518,35 @@ def test_switch_for_closed_positions_keeps_the_hidden_columns_and_puts_them_in_t
     assert switch is not None
     assert 'href="/?sort=gain_pct&amp;dir=desc&amp;hide=realized&amp;closed=1"' in switch.group(0)
     assert 'hx-push-url="true"' in switch.group(0)
+
+
+@pytest.mark.parametrize(
+    ("direction", "names"),
+    [
+        ("asc", ["Alpha-ETF", "Gamma-Aktie", "Beta-Aktie", "Alt-Aktie"]),
+        ("desc", ["Beta-Aktie", "Gamma-Aktie", "Alpha-ETF", "Alt-Aktie"]),
+    ],
+)
+def test_depot_sorts_by_the_gap_with_the_closed_position_last_as_in_ac_4(
+    client: TestClient, direction: str, names: list[str]
+) -> None:
+    _depot_around_the_avg_price(client)
+
+    page = _page(client, f"/?sort=avg_price_gap&dir={direction}&closed=1")
+
+    assert _names(page) == names
+    assert _arrows(page) == [f"(%) {UP if direction == 'asc' else DOWN}"]
+
+
+def test_hiding_the_gap_keeps_the_mark_at_the_name_as_in_ac_5(client: TestClient) -> None:
+    _depot_around_the_avg_price(client)
+    page = _page(client, "/")
+
+    response = _submit(client, page, {DepotColumn.AVG_PRICE_GAP})
+    hidden = _page(client, response.headers["location"])
+
+    assert response.headers["location"] == "/?hide=avg_price_gap"
+    assert _table(hidden) == _without(_table(page), DepotColumn.AVG_PRICE_GAP)
+    assert "Abstand zum Ø-Kaufkurs (%)" not in _table(hidden)[0]
+    assert hidden.count(BELOW) == 1
+    assert _checkboxes(_menu(hidden))["avg_price_gap"] is False

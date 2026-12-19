@@ -30,6 +30,7 @@ class DepotColumn(StrEnum):
     MARKET_VALUE = "market_value"
     GAIN = "gain"
     GAIN_PCT = "gain_pct"
+    AVG_PRICE_GAP = "avg_price_gap"
     REALIZED = "realized"
     DIVIDENDS = "dividends"
     TOTAL_GAIN = "total_gain"
