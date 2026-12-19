@@ -108,11 +108,13 @@ class Listing:
 
 @dataclass(frozen=True)
 class FetchResult:
-    """The price stored for a security, or the problem that left it without one."""
+    """The price stored for a security, or the problem that left it without one; note tells
+    of a doubt about the stored prices that leaves the price in place."""
 
     security: Security
     price: PricePoint | None
     problem: str | None
+    note: str | None = None
 
 
 @dataclass(frozen=True)

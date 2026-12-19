@@ -13,7 +13,7 @@
 <strong>Abruf vom {{ today|german_date }}</strong>
 <ul>
   {% for result in report.results %}
-  {% if result.price %}<li>{{ result.security.name }}: {{ result.price.price|eur }} € vom {{ result.price.date|german_date }}</li>{% else %}<li class="err">{{ result.security.name }}: {{ result.problem }}</li>{% endif %}
+  {% if result.price %}<li>{{ result.security.name }}: {{ result.price.price|eur }} € vom {{ result.price.date|german_date }}{% if result.note %} <span class="note">{{ result.note }}</span>{% endif %}</li>{% else %}<li class="err">{{ result.security.name }}: {{ result.problem }}</li>{% endif %}
   {% endfor %}
 </ul>
 {% endif %}
