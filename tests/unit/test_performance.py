@@ -1,6 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from orderbuch.domain.model import ManualPrice, Security, SecurityType, Trade, TradeKind
 from orderbuch.domain.performance import performance
 from orderbuch.domain.valuation import PositionValue, price_series, value_position
@@ -91,3 +93,13 @@ def test_since_purchase_is_against_the_average_price_without_costs() -> None:
     position, series = _position(trades, [_manual(date(2026, 12, 18), "110.00")])
 
     assert performance(position, series, TODAY).since_purchase == Decimal("0.1")
+
+
+def test_a_closed_position_has_no_performance() -> None:
+    sale = Trade(
+        2, 1, TradeKind.SELL, date(2026, 3, 2), 10, Decimal("90.00"), Decimal(0), None, None
+    )
+    position, series = _position([_purchase(date(2026, 2, 2), "80.00"), sale], [])
+
+    with pytest.raises(ValueError, match="geschlossene Position"):
+        performance(position, series, TODAY)

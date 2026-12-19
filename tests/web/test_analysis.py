@@ -286,7 +286,9 @@ NO_OPEN = '<div class="empty">Keine offenen Positionen.</div>'
 
 
 def _performance(page: str) -> str:
-    return page[page.index(PERFORMANCE) :]
+    # The section ends before the data of the charts, whose gains name closed positions too.
+    start = page.index(PERFORMANCE)
+    return page[start : page.index('<script type="application/json"', start)]
 
 
 def _performance_depot(client: TestClient) -> None:
