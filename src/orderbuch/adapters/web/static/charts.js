@@ -203,6 +203,14 @@
     }
   }
 
+  function disposeAll(elements) {
+    elements.forEach(function (element) {
+      if (echarts.getInstanceByDom(element)) {
+        echarts.dispose(element);
+      }
+    });
+  }
+
   // An instance on an element htmx removes stays registered in ECharts, so every swap of the
   // position body would keep one more chart in memory.
   function disposeCharts(event) {
@@ -215,11 +223,7 @@
     if (target.matches(".chart")) {
       charts.push(target);
     }
-    charts.forEach(function (element) {
-      if (echarts.getInstanceByDom(element)) {
-        echarts.dispose(element);
-      }
-    });
+    disposeAll(charts);
   }
 
   document.addEventListener("DOMContentLoaded", render);
