@@ -15,6 +15,19 @@
 <h2>Gesamtgewinn je Position</h2>
 <div id="gain-chart" class="chart" role="img" aria-label="Gesamtgewinn je Position"></div>
 <p class="note">Geschlossene Positionen fehlen in den Ringen und stehen bei den Balken.</p>
+{% macro gain_class(value) %}{% if value is not none and value != 0 %} class="{{ "pos" if value > 0 else "neg" }}"{% endif %}{% endmacro %}
+<h2>Wertentwicklung</h2>
+{% if analysis.performance %}
+<table>
+  <tr><th>Wertpapier</th><th>Kurs (€)</th><th>YTD (%)</th><th>Abstand zum 52-W.-Hoch (%)</th><th>Seit Kauf (%)</th></tr>
+  {% for row in analysis.performance %}
+  <tr><td><a href="/positions/{{ row.position.security.id }}">{{ row.position.security.name }}</a></td><td>{{ row.position.price.price|eur }}</td><td{{ gain_class(row.ytd) }}>{{ row.ytd|pct }}</td><td{{ gain_class(row.from_high) }}>{{ row.from_high|pct }}</td><td{{ gain_class(row.since_purchase) }}>{{ row.since_purchase|pct }}</td></tr>
+  {% endfor %}
+</table>
+<p class="note">Kurs: letzter bekannter Kurs. YTD gegen den letzten Kurs am oder vor dem 31.12. des Vorjahres, 52-W.-Hoch: höchster bekannter Kurs der letzten 52 Wochen, seit Kauf gegen den Ø-Kaufkurs ohne Kosten. Es zählen nur gespeicherte Kurse; ältere werden nicht nachgeladen, „–“ heißt: kein Kurs zum Vergleich.</p>
+{% else %}
+<div class="empty">Keine offenen Positionen.</div>
+{% endif %}
 <script type="application/json" id="chart-data">{{ chart_data | tojson }}</script>
 <script src="/static/echarts.min.js"></script>
 <script src="/static/charts.js"></script>

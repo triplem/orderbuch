@@ -246,7 +246,9 @@ def analysis_page(request: Request) -> HTMLResponse:
             "by_type": [_share(s) for s in analysis.by_type],
             "gains": [{"label": p.security.name, "value": p.total_gain} for p in analysis.gains],
         }
-    return _TEMPLATES.TemplateResponse(request, "analysis.html", {"chart_data": chart_data})
+    return _TEMPLATES.TemplateResponse(
+        request, "analysis.html", {"chart_data": chart_data, "analysis": analysis}
+    )
 
 
 @router.get("/purchases/new")
