@@ -3,7 +3,7 @@
 Jede Bibliothek liegt als unveränderte, minifizierte Datei einer festen
 Version in diesem Verzeichnis (ADR-0007). Ein Update tauscht die Datei
 und die Zeile hier aus; `tests/web/test_analysis.py` prüft die
-Prüfsummen. `charts.js` ist eigener Code des Orderbuchs.
+Prüfsummen. `charts.js` und `theme.js` sind eigener Code des Orderbuchs.
 
 | Datei | Bibliothek | Version | Lizenz | Quelle | SHA-256 |
 | --- | --- | --- | --- | --- | --- |
