@@ -64,6 +64,8 @@ EOD_ANSWER = [
         "volume": 98765,
     },
 ]
+# The shape of the split data in the documentation of EODHD: the new shares over the old ones.
+SPLITS_ANSWER = [{"date": "2026-02-23", "split": "25.000000/1.000000"}]
 
 
 @dataclass
@@ -109,6 +111,7 @@ def fake() -> FakeEodhd:
         {
             f"/api/search/{WELT_ISIN}": Answer(body=json.dumps(SEARCH_ANSWER).encode()),
             "/api/eod/EUNL.XETRA": Answer(body=json.dumps(EOD_ANSWER).encode()),
+            "/api/splits/SPYI.XETRA": Answer(body=json.dumps(SPLITS_ANSWER).encode()),
         }
     )
 
@@ -174,6 +177,75 @@ def test_history_gives_the_closes_since_the_day(
             {"api_token": [KEY], "fmt": ["json"], "from": ["2025-12-15"]},
         ),
     ]
+
+
+def test_splits_give_the_factor_of_the_prices_before_each_split(
+    source: eodhd.EodhdPriceSource, fake: FakeEodhd
+) -> None:
+    splits = source.splits("SPYI", "XETRA", date(2026, 2, 20))
+
+    assert splits == [(date(2026, 2, 23), Decimal(1) / Decimal(25))]
+    assert fake.requests == [
+        (
+            "/api/splits/SPYI.XETRA",
+            {"api_token": [KEY], "fmt": ["json"], "from": ["2026-02-20"]},
+        ),
+    ]
+
+
+def test_a_reverse_split_multiplies_the_prices_before_it(
+    source: eodhd.EodhdPriceSource, fake: FakeEodhd
+) -> None:
+    fake.answers["/api/splits/SPYI.XETRA"] = Answer(
+        body=b'[{"date": "2026-02-23", "split": "1.000000/10.000000"}]'
+    )
+
+    assert source.splits("SPYI", "XETRA", date(2026, 2, 20)) == [(date(2026, 2, 23), Decimal(10))]
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (402, "EODHD meldet, dass das Tageslimit erreicht ist."),
+        (429, "EODHD meldet, dass das Tageslimit erreicht ist."),
+        (403, "EODHD lehnt den Schlüssel ab."),
+    ],
+)
+def test_errors_of_the_split_data_give_the_known_messages_without_the_key(
+    source: eodhd.EodhdPriceSource, fake: FakeEodhd, status: int, message: str
+) -> None:
+    fake.answers["/api/splits/SPYI.XETRA"] = Answer(status, KEY.encode())
+
+    with pytest.raises(PriceSourceError) as error:
+        source.splits("SPYI", "XETRA", date(2026, 2, 20))
+
+    assert str(error.value) == message
+    assert KEY not in str(error.getrepr(chain=True))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"date": "2026-02-23", "split": "25.000000/1.000000"}',
+        b'[{"date": "2026-02-23"}]',
+        b'[{"split": "25.000000/1.000000"}]',
+        b'[{"date": "2026-02-23", "split": 25}]',
+        b'[{"date": "2026-02-23", "split": "25.000000"}]',
+        b'[{"date": "2026-02-23", "split": "25/1/1"}]',
+        b'[{"date": "2026-02-23", "split": "n/a"}]',
+        b'[{"date": "2026-02-23", "split": "25.000000/0.000000"}]',
+        b'[{"date": "2026-02-23", "split": "0.000000/1.000000"}]',
+        b'[{"date": "2026-02-23", "split": "-25/1"}]',
+        b'[{"date": "2026-02-23", "split": "Infinity/1"}]',
+    ],
+)
+def test_split_data_of_another_shape_are_unexpected(
+    source: eodhd.EodhdPriceSource, fake: FakeEodhd, body: bytes
+) -> None:
+    fake.answers["/api/splits/SPYI.XETRA"] = Answer(body=body)
+
+    with pytest.raises(PriceSourceError, match=r"^EODHD hat unerwartet geantwortet\.$"):
+        source.splits("SPYI", "XETRA", date(2026, 2, 20))
 
 
 @pytest.mark.parametrize(
