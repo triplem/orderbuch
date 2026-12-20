@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import chart_json, eur, pct
 from orderbuch.application.orderbook import MAX_FILE_BYTES, MAX_FILES, Orderbook
+from orderbuch.domain.history import HistoryPoint
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
@@ -231,6 +232,10 @@ def _share(s: Share) -> dict[str, object]:
     return {"label": s.label, "value": s.value, "pct": s.pct}
 
 
+def _history(points: list[HistoryPoint]) -> list[dict[str, object]]:
+    return [{"day": p.day, "market_value": p.market_value, "cost": p.cost} for p in points]
+
+
 @router.get("/analysis")
 def analysis_page(request: Request) -> HTMLResponse:
     """The charts of the depot, or an empty state without them while no order is recorded."""
@@ -239,10 +244,7 @@ def analysis_page(request: Request) -> HTMLResponse:
     chart_data = None
     if analysis is not None:
         chart_data = {
-            "history": [
-                {"day": p.day, "market_value": p.market_value, "cost": p.cost}
-                for p in analysis.history
-            ],
+            "history": _history(analysis.history),
             "by_security": [_share(s) for s in analysis.by_security],
             "by_type": [_share(s) for s in analysis.by_type],
             "gains": [{"label": p.security.name, "value": p.total_gain} for p in analysis.gains],
