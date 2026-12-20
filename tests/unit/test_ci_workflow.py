@@ -13,11 +13,11 @@ ROOT = Path(__file__).parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 DEPENDABOT = ROOT / ".github" / "dependabot.yml"
 
-PINS = {
-    "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
-    "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
-    "aquasecurity/trivy-action": ("ed142fd0673e97e23eac54620cfb913e5ce36c25", "v0.36.0"),
-    "github/codeql-action/upload-sarif": ("915412ff23e8b7659517e607487dbeae018f2934", "v4.39.5"),
+ACTIONS = {
+    "actions/checkout",
+    "astral-sh/setup-uv",
+    "aquasecurity/trivy-action",
+    "github/codeql-action/upload-sarif",
 }
 GITLEAKS_ARCHIVE = "gitleaks_8.30.1_linux_x64.tar.gz"
 GITLEAKS_URL = f"https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/{GITLEAKS_ARCHIVE}"
@@ -79,20 +79,64 @@ def _runs(job: str) -> str:
     return "\n".join(line for step in _steps(_job(job)) for line in step)
 
 
+def _pinned_actions(text: str) -> set[str]:
+    """The names of the actions in `text`; fails on a `uses:` without a full SHA and version."""
+    pinned = re.compile(r"(?:- )?uses: ([\w.-]+/[\w./-]+)@[0-9a-f]{40} # v\d+\.\d+\.\d+")
+    found: set[str] = set()
+    for line in text.splitlines():
+        if not line.strip().startswith(("uses:", "- uses:")):
+            continue
+        match = pinned.fullmatch(line.strip())
+        assert match, f"not pinned to a full SHA with version comment: {line.strip()}"
+        found.add(match[1])
+    return found
+
+
 def test_every_action_is_pinned_to_a_full_commit_sha_with_its_version_as_comment() -> None:
-    uses = [
-        line.strip()
-        for path in (WORKFLOW, DEPENDABOT)
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip().startswith(("uses:", "- uses:"))
-    ]
-    pinned = re.compile(r"(?:- )?uses: ([\w.-]+/[\w./-]+)@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$")
-    found = {}
-    for line in uses:
-        match = pinned.fullmatch(line)
-        assert match, f"not pinned to a full SHA with version comment: {line}"
-        found[match[1]] = (match[2], match[3])
-    assert found == PINS
+    found = _pinned_actions(WORKFLOW.read_text(encoding="utf-8"))
+    assert found | _pinned_actions(DEPENDABOT.read_text(encoding="utf-8")) == ACTIONS
+
+
+UPLOAD_SARIF_PIN = re.compile(r"upload-sarif@[0-9a-f]{40} # v\d+\.\d+\.\d+")
+OTHER_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _pins_hold(text: str) -> bool:
+    try:
+        return _pinned_actions(text) == ACTIONS
+    except AssertionError:
+        return False
+
+
+def _with_upload_sarif_pin(pin: str) -> str:
+    text, count = UPLOAD_SARIF_PIN.subn(
+        lambda _: f"upload-sarif@{pin}", WORKFLOW.read_text(encoding="utf-8")
+    )
+    assert count == 1
+    return text
+
+
+def test_a_dependabot_update_to_another_sha_and_version_keeps_the_pins_valid() -> None:
+    assert _pins_hold(_with_upload_sarif_pin(f"{OTHER_SHA} # v4.39.7"))
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        pytest.param("v4 # v4.39.7", id="tag instead of sha"),
+        pytest.param(f"{OTHER_SHA[:7]} # v4.39.7", id="short sha"),
+        pytest.param(OTHER_SHA, id="no version comment"),
+    ],
+)
+def test_a_pin_without_full_sha_and_version_comment_is_rejected(pin: str) -> None:
+    assert not _pins_hold(_with_upload_sarif_pin(pin))
+
+
+def test_a_further_action_is_rejected() -> None:
+    text = (
+        WORKFLOW.read_text(encoding="utf-8") + f"      - uses: actions/cache@{OTHER_SHA} # v4.2.0\n"
+    )
+    assert not _pins_hold(text)
 
 
 def test_the_workflow_grants_only_contents_read_at_the_top() -> None:
