@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0023 · Zeiträume im Depotverlauf</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:72rem;color:#222;background:#fff}
+h2.w{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+.new{outline:2px solid #1a4fa0;outline-offset:3px}
+.ranges{display:flex;gap:.3rem;margin:.5rem 0}
+.ranges span{border:1px solid #1a4fa0;color:#1a4fa0;border-radius:3px;padding:.1rem .5rem;font-size:.85rem}
+.ranges span.on{background:#1a4fa0;color:#fff}
+.chart{height:12rem;border:1px solid #e3e3e3;position:relative;margin-bottom:1rem}
+.legend{position:absolute;top:.3rem;left:0;right:0;text-align:center;font-size:.75rem}
+.mv{position:absolute;left:6%;right:4%;top:35%;border-top:2px solid #1a4fa0}
+.cost{position:absolute;left:6%;right:4%;top:55%;border-top:2px solid #b07a00}
+.axis{position:absolute;left:6%;right:4%;bottom:.3rem;font-size:.7rem;color:#777;display:flex;justify-content:space-between}
+.note{color:#666;font-size:.85rem}
+</style>
+</head>
+<body>
+
+<h2 class="w">Beim Laden, Depotseite und Auswertung (AC-1)</h2>
+<h2>Verlauf</h2>
+<div class="ranges new"><span class="on">1J</span><span>5J</span><span>Alles</span></div>
+<div class="chart">
+  <div class="legend">— Marktwert · — Einstand</div>
+  <div class="mv"></div><div class="cost"></div>
+  <div class="axis"><span>31.12.2025</span><span>30.04.2026</span><span>31.08.2026</span><span>20.12.2026</span></div>
+</div>
+<p class="note">Neu sind die markierten Knöpfe; sie sehen aus wie die der Wertentwicklung. Gedrückt ist 1J: die Monatsenden ab dem 20.12.2025 und heute.</p>
+
+<h2 class="w">Nach Klick auf „Alles“ (AC-2)</h2>
+<div class="ranges"><span>1J</span><span>5J</span><span class="on">Alles</span></div>
+<div class="chart">
+  <div class="legend">— Marktwert · — Einstand</div>
+  <div class="mv"></div><div class="cost"></div>
+  <div class="axis"><span>31.03.2019</span><span>31.12.2021</span><span>30.09.2024</span><span>20.12.2026</span></div>
+</div>
+<p class="note">Die Seite lädt nicht neu. Nach Theme-Wechsel, Sortieren oder „Kurse abrufen“ bleibt „Alles“ gedrückt (AC-4).</p>
+
+<h2 class="w">Junges Depot, „5J“ gewählt (AC-3)</h2>
+<div class="ranges"><span>1J</span><span class="on">5J</span><span>Alles</span></div>
+<div class="chart">
+  <div class="legend">— Marktwert · — Einstand</div>
+  <div class="mv"></div><div class="cost"></div>
+  <div class="axis"><span>31.03.2026</span><span>31.07.2026</span><span>20.12.2026</span></div>
+</div>
+<p class="note">Die Achse beginnt beim ersten Monatsende des Depots, ohne leeren Bereich davor.</p>
+
+<h2 class="w">Auswertung (AC-5)</h2>
+<p class="note">Die Knöpfe des Depotverlaufs (1J, 5J, Alles) und die des Vergleichsdiagramms (1W … 5J) sind getrennt; ein Klick ändert nur das eigene Diagramm.</p>
+
+</body>
+</html>
