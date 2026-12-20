@@ -5,6 +5,7 @@ with an id, classes and children, the instances echarts keeps per element, the l
 the document and the colour variables of the theme on the root element (ext-0016).
 """
 
+import calendar
 import json
 import shutil
 import subprocess
@@ -74,6 +75,7 @@ const instances = new Map();
 const disposed = [];
 const drawn = [];
 const options = {};
+const replaced = {};
 const echarts = {
   init: function (node) {
     if (instances.has(node)) {
@@ -81,9 +83,10 @@ const echarts = {
     }
     const chart = {
       node: node,
-      setOption: function (option) {
+      setOption: function (option, notMerge) {
         drawn.push(node.id);
         options[node.id] = option;
+        replaced[node.id] = notMerge === true;
       },
       resize: function () {},
       dispose: function () { echarts.dispose(node); },
@@ -183,6 +186,7 @@ const outcome = {
   drawn: drawn,
   live: live,
   options: options,
+  replaced: replaced,
   tooltips: tooltips,
   attributes: attributes,
 };
@@ -610,3 +614,174 @@ def test_performance_tooltip_names_day_security_and_percent_as_in_ac_3() -> None
     [tooltip] = run_node(HARNESS, str(CHARTS_JS), scenario)["tooltips"]
 
     assert tooltip == "14.11.2026<br>*Welt-ETF: 108,40 %<br>+Beispiel-Aktie: 95,00 %"
+
+
+HISTORY_KEYS = {"1J": "1J", "5J": "5J", "Alles": "all"}
+
+
+def _month_ends(first: tuple[int, int], last: tuple[int, int]) -> list[str]:
+    year, month = first
+    days = []
+    while (year, month) <= last:
+        days.append(f"{year}-{month:02d}-{calendar.monthrange(year, month)[1]:02d}")
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return days
+
+
+def history_of(first: tuple[int, int]) -> list[dict[str, Any]]:
+    """A point per month end up to November 2026 and one for today, the 20.12.2026."""
+    days = [*_month_ends(first, (2026, 11)), "2026-12-20"]
+    return [
+        {"day": day, "market_value": 1000.0 + index, "cost": 900.0}
+        for index, day in enumerate(days)
+    ]
+
+
+# The depot of the intent, with orders since 2019.
+HISTORY = history_of((2019, 3))
+
+
+def _history_button(label: str, pressed: bool) -> dict[str, Any]:
+    key = HISTORY_KEYS[label]
+    attributes = {"data-history-range": key, "aria-pressed": "true" if pressed else "false"}
+    return {"id": f"history-{key}", "attributes": attributes, "children": [{"id": f"text-{key}"}]}
+
+
+def history_section() -> dict[str, Any]:
+    """The body of the depot as the server delivers it, with 1J pressed."""
+    buttons = [_history_button(label, label == "1J") for label in HISTORY_KEYS]
+    return {
+        "id": "depot-body",
+        "children": [
+            {"id": "history-ranges", "children": buttons},
+            {"id": "history-chart", "classes": ["chart"]},
+        ],
+    }
+
+
+def history_page(history: list[dict[str, Any]] = HISTORY) -> dict[str, Any]:
+    return {
+        "id": "page",
+        "children": [
+            {"id": "chart-data", "text": json.dumps({"history": history})},
+            history_section(),
+        ],
+    }
+
+
+def run_history(scenario: dict[str, Any]) -> Any:
+    return run_node(HARNESS, str(CHARTS_JS), {"colours": LIGHT} | scenario)
+
+
+def _history_days(outcome: Any) -> list[str]:
+    option = outcome["options"]["history-chart"]
+    days: list[str] = option["xAxis"]["data"]
+    for series in option["series"]:
+        assert len(series["data"]) == len(days)
+    return days
+
+
+def _history_pressed(outcome: Any) -> dict[str, str]:
+    return {
+        key: outcome["attributes"][f"history-{key}"]["aria-pressed"] for key in ("1J", "5J", "all")
+    }
+
+
+def test_history_shows_one_year_when_the_page_loads_as_in_ext_0023_ac_1() -> None:
+    outcome = run_history({"before": history_page()})
+
+    days = _history_days(outcome)
+    assert days[0] == "2025-12-31"
+    assert days[-1] == "2026-12-20"
+    # 31.12.2025, the month ends of January to November and today.
+    shown = HISTORY[-13:]
+    assert days == [p["day"] for p in shown]
+    option = outcome["options"]["history-chart"]
+    assert option["series"][0]["data"] == [p["market_value"] for p in shown]
+    assert option["series"][1]["data"] == [p["cost"] for p in shown]
+    assert _history_pressed(outcome) == {"1J": "true", "5J": "false", "all": "false"}
+
+
+def test_history_replaces_the_points_of_the_range_before() -> None:
+    outcome = run_history({"before": history_page(), "clicks": ["text-5J"]})
+
+    assert outcome["replaced"]["history-chart"] is True
+
+
+def test_click_on_5j_redraws_only_the_history_from_five_years_ago_as_in_ext_0023_ac_2() -> None:
+    outcome = run_history({"before": history_page(), "clicks": ["text-5J"]})
+
+    assert outcome["drawn"] == ["history-chart"]
+    days = _history_days(outcome)
+    assert days[0] == "2021-12-31"
+    assert days == [p["day"] for p in HISTORY if p["day"] >= "2021-12-20"]
+    assert _history_pressed(outcome) == {"1J": "false", "5J": "true", "all": "false"}
+
+
+def test_click_on_alles_shows_every_point_as_in_ext_0023_ac_2() -> None:
+    outcome = run_history({"before": history_page(), "clicks": ["text-5J", "history-all"]})
+
+    assert _history_days(outcome) == [p["day"] for p in HISTORY]
+    assert _history_pressed(outcome) == {"1J": "false", "5J": "false", "all": "true"}
+
+
+@pytest.mark.parametrize("clicks", [[], ["text-5J"]])
+def test_young_depot_shows_all_its_points_as_in_ext_0023_ac_3(clicks: list[str]) -> None:
+    young = history_of((2026, 3))
+
+    outcome = run_history({"before": history_page(young), "clicks": clicks})
+
+    days = _history_days(outcome)
+    assert days == [p["day"] for p in young]
+    assert days[0] == "2026-03-31"
+
+
+def test_theme_switch_keeps_the_history_range_as_in_ext_0023_ac_4() -> None:
+    outcome = run_history({"before": history_page(), "clicks": ["text-5J"], "theme": DARK})
+
+    assert outcome["disposed"] == ["history-chart"]
+    assert _history_days(outcome)[0] == "2021-12-31"
+    assert _history_pressed(outcome) == {"1J": "false", "5J": "true", "all": "false"}
+
+
+def test_swap_that_brings_the_buttons_with_1j_keeps_5j_as_in_ext_0023_ac_4() -> None:
+    page = history_page()
+
+    outcome = run_history(
+        {
+            "before": page,
+            "clicks": ["text-5J"],
+            "target": "depot-body",
+            "shouldSwap": True,
+            "after": page,
+        }
+    )
+
+    assert _history_days(outcome)[0] == "2021-12-31"
+    assert _history_pressed(outcome) == {"1J": "false", "5J": "true", "all": "false"}
+
+
+def analysis_with_both_ranges() -> dict[str, Any]:
+    data = PERFORMANCE_DATA | {"history": HISTORY}
+    page = performance_page(data)
+    page["children"].append(history_section())
+    return page
+
+
+def test_click_on_a_history_button_keeps_the_performance_as_in_ext_0023_ac_5() -> None:
+    outcome = run_history({"before": analysis_with_both_ranges(), "clicks": ["text-5J"]})
+
+    assert outcome["drawn"] == ["history-chart"]
+    assert outcome["options"]["performance-chart"]["xAxis"]["min"] == "2025-12-19"
+    assert outcome["attributes"]["range-1J"]["aria-pressed"] == "true"
+    assert outcome["attributes"]["range-5J"]["aria-pressed"] == "false"
+
+
+def test_click_on_a_performance_button_keeps_the_history_as_in_ext_0023_ac_5() -> None:
+    outcome = run_history(
+        {"before": analysis_with_both_ranges(), "clicks": ["label-5J"], "theme": LIGHT}
+    )
+
+    assert outcome["options"]["performance-chart"]["xAxis"]["min"] == "2021-12-19"
+    assert _history_days(outcome)[0] == "2025-12-31"
+    assert _history_pressed(outcome) == {"1J": "true", "5J": "false", "all": "false"}
