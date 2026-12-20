@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from conftest import ORDER_1_FIELDS, SALE_FIELDS
 from fastapi.testclient import TestClient
-from test_depot import OLD_FIELDS, OLD_SALE
+from test_depot import OLD_FIELDS, OLD_SALE, assert_history_ranges_before_the_chart
 from test_position import ORDER_2_FIELDS
 
 import orderbuch.adapters.web
@@ -115,6 +115,14 @@ def test_analysis_loads_echarts_and_its_script(valuation_client: TestClient) -> 
     assert '<script src="/static/echarts.min.js"></script>' in page
     assert '<script src="/static/charts.js"></script>' in page
     assert 'id="history-chart"' in page
+
+
+def test_analysis_has_the_ranges_of_the_history_as_in_ext_0023_ac_1(
+    valuation_client: TestClient,
+) -> None:
+    _welt_etf_of_the_intent(valuation_client)
+
+    assert_history_ranges_before_the_chart(_page(valuation_client))
 
 
 def test_empty_depot_shows_no_chart_as_in_ac_6(client: TestClient) -> None:

@@ -148,6 +148,29 @@ def test_depot_history_has_the_points_of_the_analysis_as_in_ext_0022_ac_1(
     assert set(_chart_data(page)) == {"history"}
 
 
+HISTORY_RANGES = '<div class="ranges" role="group" aria-label="Zeitraum des Verlaufs">'
+HISTORY_BUTTONS = [
+    '<button type="button" data-history-range="1J" aria-pressed="true">1J</button>',
+    '<button type="button" data-history-range="5J" aria-pressed="false">5J</button>',
+    '<button type="button" data-history-range="all" aria-pressed="false">Alles</button>',
+]
+
+
+def assert_history_ranges_before_the_chart(page: str) -> None:
+    """The three buttons of the history stand right above its chart, 1J pressed."""
+    start = page.index(HISTORY_RANGES)
+    chart = page.index('<div id="history-chart"')
+    buttons = re.findall(r"<button [^>]*data-history-range=[^>]*>[^<]*</button>", page)
+    assert buttons == HISTORY_BUTTONS
+    assert start < page.index(HISTORY_BUTTONS[-1]) < chart
+    assert page[page.index(HISTORY_BUTTONS[-1]) : chart].count("<") == 2
+    assert page.count(HISTORY_RANGES) == 1
+
+
+def test_depot_has_the_ranges_of_the_history_as_in_ext_0023_ac_1(client: TestClient) -> None:
+    assert_history_ranges_before_the_chart(_depot_with_two_positions(client))
+
+
 def test_depot_loads_the_chart_scripts_as_in_ext_0022_ac_1(client: TestClient) -> None:
     page = _depot_with_two_positions(client)
 

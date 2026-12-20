@@ -15,7 +15,7 @@ from conftest import (
     FakePriceSource,
 )
 from fastapi.testclient import TestClient
-from test_depot import STOCK_FIELDS, _chart_data
+from test_depot import STOCK_FIELDS, _chart_data, assert_history_ranges_before_the_chart
 from test_position import _text
 
 HX = {"HX-Request": "true"}
@@ -238,3 +238,11 @@ def test_the_report_shows_a_note_after_the_price_of_its_security(
         f"Welt-ETF: 10,50 € vom 14.12.2026 {note}",
     ]
     assert f'<span class="note">{note}</span>' in fragment
+
+
+def test_fetch_brings_the_ranges_of_the_history_again_as_in_ext_0023_ac_4(
+    fetch_client: TestClient,
+) -> None:
+    _buy(fetch_client, ORDER_1_FIELDS)
+
+    assert_history_ranges_before_the_chart(_fetch(fetch_client))
