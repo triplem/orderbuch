@@ -693,10 +693,12 @@ def test_history_shows_one_year_when_the_page_loads_as_in_ext_0023_ac_1() -> Non
     days = _history_days(outcome)
     assert days[0] == "2025-12-31"
     assert days[-1] == "2026-12-20"
-    assert days == [p["day"] for p in HISTORY if p["day"] >= "2025-12-20"]
+    # 31.12.2025, the month ends of January to November and today.
+    shown = HISTORY[-13:]
+    assert days == [p["day"] for p in shown]
     option = outcome["options"]["history-chart"]
-    assert option["series"][0]["data"] == [p["market_value"] for p in HISTORY[-12:]]
-    assert option["series"][1]["data"] == [p["cost"] for p in HISTORY[-12:]]
+    assert option["series"][0]["data"] == [p["market_value"] for p in shown]
+    assert option["series"][1]["data"] == [p["cost"] for p in shown]
     assert _history_pressed(outcome) == {"1J": "true", "5J": "false", "all": "false"}
 
 

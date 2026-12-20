@@ -162,8 +162,9 @@ def assert_history_ranges_before_the_chart(page: str) -> None:
     chart = page.index('<div id="history-chart"')
     buttons = re.findall(r"<button [^>]*data-history-range=[^>]*>[^<]*</button>", page)
     assert buttons == HISTORY_BUTTONS
-    assert start < page.index(HISTORY_BUTTONS[-1]) < chart
-    assert page[page.index(HISTORY_BUTTONS[-1]) : chart].count("<") == 2
+    after_buttons = page.index(HISTORY_BUTTONS[-1]) + len(HISTORY_BUTTONS[-1])
+    assert start < after_buttons < chart
+    assert page[after_buttons:chart].strip() == "</div>"
     assert page.count(HISTORY_RANGES) == 1
 
 
