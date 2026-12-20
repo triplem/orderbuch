@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from conftest import (
     CLOSE_DAY,
+    FETCH_DAY,
     ORDER_1_FIELDS,
     STOCK_ISIN,
     STOCK_XETRA,
@@ -14,7 +15,7 @@ from conftest import (
     FakePriceSource,
 )
 from fastapi.testclient import TestClient
-from test_depot import STOCK_FIELDS
+from test_depot import STOCK_FIELDS, _chart_data
 from test_position import _text
 
 HX = {"HX-Request": "true"}
@@ -183,6 +184,28 @@ def test_fetch_without_key_file_is_refused(keyless_client: TestClient) -> None:
     response = keyless_client.post("/prices/fetch", headers=HX)
 
     assert response.status_code == 409
+
+
+def test_fetch_draws_the_history_with_the_new_price_as_in_ext_0022_ac_2(
+    fetch_client: TestClient,
+) -> None:
+    _buy(fetch_client, ORDER_1_FIELDS)
+    before = _chart_data(fetch_client.get("/").text)["history"][-1]
+
+    fragment = _fetch(fetch_client)
+
+    assert fragment.count('id="history-chart"') == 1
+    assert fragment.index('id="history-chart"') < fragment.index('id="depot-table"')
+    today = _chart_data(fragment)["history"][-1]
+    assert today["day"] == FETCH_DAY.isoformat()
+    assert today["market_value"] == Decimal("987.60")
+    assert today["market_value"] != before["market_value"]
+    assert (
+        _chart_data(fragment)["history"]
+        == _chart_data(fetch_client.get("/analysis").text)["history"]
+    )
+    # The page keeps the scripts it loaded; the body brings only the new data.
+    assert "charts.js" not in fragment
 
 
 def test_position_chart_shows_the_fetched_history(fetch_client: TestClient) -> None:

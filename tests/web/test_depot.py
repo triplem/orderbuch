@@ -1,4 +1,7 @@
+import json
 import re
+from decimal import Decimal
+from typing import Any
 
 from conftest import ORDER_1_FIELDS
 from fastapi.testclient import TestClient
@@ -34,6 +37,14 @@ STOCK_ROW = (
     f"Beispiel-Aktie Aktie 20 45,00 Order 1.000,00 900,00 {MINUS}100,00 {MINUS}10,00"
     f" 0,00 0,00 0,00 {MINUS}100,00 {MINUS}10,00 {MINUS}5,77"
 )
+
+
+def _chart_data(html: str) -> Any:
+    found = re.search(
+        r'<script type="application/json" id="chart-data">(.*?)</script>', html, re.DOTALL
+    )
+    assert found is not None
+    return json.loads(found.group(1), parse_float=Decimal)
 
 
 def _rows(html: str) -> list[str]:
@@ -101,6 +112,47 @@ def test_empty_depot_invites_the_first_purchase(client: TestClient) -> None:
     assert "<table" not in page
     assert "Noch keine Käufe erfasst." in _text(page)
     assert re.search(r'<a [^>]*href="/purchases/new"[^>]*>\s*Ersten Kauf erfassen\s*</a>', page)
+
+
+def test_empty_depot_has_no_history_as_in_ext_0022_ac_4(client: TestClient) -> None:
+    page = client.get("/").text
+
+    assert "Noch keine Käufe erfasst." in _text(page)
+    assert 'id="history-chart"' not in page
+    assert "chart-data" not in page
+    assert "<h2>Verlauf</h2>" not in page
+
+
+def test_depot_shows_the_history_between_the_button_and_the_table_as_in_ext_0022_ac_1(
+    client: TestClient,
+) -> None:
+    page = _depot_with_two_positions(client)
+
+    button = page.index("Kurse abrufen</button>")
+    heading = page.index("<h2>Verlauf</h2>")
+    chart = page.index('<div id="history-chart" class="chart" role="img"')
+    table = page.index('id="depot-table"')
+    assert button < heading < chart < table
+    assert page.count('id="history-chart"') == 1
+
+
+def test_depot_history_has_the_points_of_the_analysis_as_in_ext_0022_ac_1(
+    client: TestClient,
+) -> None:
+    page = _depot_with_two_positions(client)
+
+    history = _chart_data(page)["history"]
+    assert history == _chart_data(client.get("/analysis").text)["history"]
+    assert len(history) > 1
+    assert history[-1]["day"] == "2026-12-08"
+    assert set(_chart_data(page)) == {"history"}
+
+
+def test_depot_loads_the_chart_scripts_as_in_ext_0022_ac_1(client: TestClient) -> None:
+    page = _depot_with_two_positions(client)
+
+    assert '<script src="/static/echarts.min.js"></script>' in page
+    assert '<script src="/static/charts.js"></script>' in page
 
 
 def test_depot_offers_to_record_a_purchase(client: TestClient) -> None:

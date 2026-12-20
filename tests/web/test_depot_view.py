@@ -267,6 +267,42 @@ def test_sorting_with_htmx_answers_with_only_the_table(valuation_client: TestCli
     assert _arrows(fragment) == [f"(%) {DOWN}"]
 
 
+def _without_history(fragment: str) -> None:
+    assert 'id="depot-table"' in fragment
+    assert 'id="history-chart"' not in fragment
+    assert "chart-data" not in fragment
+    assert "Verlauf" not in fragment
+
+
+def test_sorting_leaves_the_history_standing_as_in_ext_0022_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    _without_history(_page(valuation_client, "/?sort=gain_pct&dir=desc", headers=HX))
+
+
+def test_switch_for_closed_positions_leaves_the_history_standing_as_in_ext_0022_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    _without_history(_page(valuation_client, "/?closed=1", headers=HX))
+
+
+def test_menu_leaves_the_history_standing_as_in_ext_0022_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/")
+    assert page.count('id="history-chart"') == 1
+
+    response = _submit(valuation_client, page, {DepotColumn.REALIZED}, hx=True)
+
+    assert response.status_code == 200
+    _without_history(response.text)
+
+
 def test_going_back_to_a_view_htmx_no_longer_holds_loads_the_whole_page(
     valuation_client: TestClient,
 ) -> None:
