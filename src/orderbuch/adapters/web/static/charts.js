@@ -53,11 +53,14 @@
     return existing || echarts.init(element);
   }
 
-  function historyChart(history, colours) {
+  function historyChart(history, colours, key) {
     const chart = chartOn("history-chart");
     if (!chart) {
       return;
     }
+    // The server puts the last point on today, so the range counts back from its day.
+    const start = key === "all" ? "" : rangeStart(history[history.length - 1].day, key);
+    const shown = history.filter(function (p) { return p.day >= start; });
     chart.setOption({
       tooltip: {
         trigger: "axis",
@@ -71,7 +74,7 @@
       legend: legend(colours, { data: ["Marktwert", "Einstand"] }),
       xAxis: axis(colours, {
         type: "category",
-        data: history.map(function (p) { return p.day; }),
+        data: shown.map(function (p) { return p.day; }),
         axisLabel: { formatter: germanDate },
       }),
       yAxis: axis(colours, {
@@ -79,10 +82,10 @@
         axisLabel: { formatter: function (value) { return money.format(value); } },
       }),
       series: [
-        { name: "Marktwert", type: "line", data: history.map(function (p) { return p.market_value; }) },
-        { name: "Einstand", type: "line", data: history.map(function (p) { return p.cost; }) },
+        { name: "Marktwert", type: "line", data: shown.map(function (p) { return p.market_value; }) },
+        { name: "Einstand", type: "line", data: shown.map(function (p) { return p.cost; }) },
       ],
-    });
+    }, true);
   }
 
   function ringChart(id, shares, colours) {
@@ -242,6 +245,8 @@
   };
   // A theme switch redraws from the chart data, which does not know the button chosen since.
   let range = "1J";
+  // "Kurse abrufen" brings the buttons of the history anew with 1J pressed, so render presses them.
+  let historyRange = "1J";
 
   function isoDay(year, monthIndex, day) {
     return new Date(Date.UTC(year, monthIndex, day)).toISOString().slice(0, 10);
@@ -350,6 +355,23 @@
     performanceChart(data.performance, palette(), range);
   }
 
+  function pressHistoryRange() {
+    document.querySelectorAll("[data-history-range]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-history-range") === historyRange));
+    });
+  }
+
+  function chooseHistoryRange(event) {
+    const button = event.target && event.target.closest("[data-history-range]");
+    const data = button && chartData();
+    if (!data || !data.history) {
+      return;
+    }
+    historyRange = button.getAttribute("data-history-range");
+    pressHistoryRange();
+    historyChart(data.history, palette(), historyRange);
+  }
+
   function render() {
     const data = chartData();
     if (!data) {
@@ -357,7 +379,8 @@
     }
     const colours = palette();
     if (data.history) {
-      historyChart(data.history, colours);
+      pressHistoryRange();
+      historyChart(data.history, colours, historyRange);
     }
     if (data.by_security) {
       ringChart("security-chart", data.by_security, colours);
@@ -416,6 +439,7 @@
   document.addEventListener("htmx:afterSwap", render);
   document.addEventListener("orderbuch:theme", redraw);
   document.addEventListener("click", chooseRange);
+  document.addEventListener("click", chooseHistoryRange);
   window.addEventListener("resize", function () {
     document.querySelectorAll(".chart").forEach(function (element) {
       const chart = echarts.getInstanceByDom(element);

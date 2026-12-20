@@ -21,6 +21,11 @@
 {% endif %}
 {% if chart_data %}
 <h2>Verlauf</h2>
+<div class="ranges" role="group" aria-label="Zeitraum des Verlaufs">
+  <button type="button" data-history-range="1J" aria-pressed="true">1J</button>
+  <button type="button" data-history-range="5J" aria-pressed="false">5J</button>
+  <button type="button" data-history-range="all" aria-pressed="false">Alles</button>
+</div>
 <div id="history-chart" class="chart" role="img" aria-label="Marktwert und Einstand des Depots je Monatsende"></div>
 <script type="application/json" id="chart-data">{{ chart_data | tojson }}</script>
 {% endif %}
