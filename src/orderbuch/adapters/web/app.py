@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from orderbuch.adapters.web.format import chart_json, eur, pct
 from orderbuch.application.orderbook import MAX_FILE_BYTES, MAX_FILES, Orderbook
+from orderbuch.domain.history import HistoryPoint
 from orderbuch.domain.model import (
     DepotColumn,
     Dividend,
@@ -171,6 +172,12 @@ def _depot_response(
         template = "_depot_body.html"
     elif swap:
         template = "_depot_table.html"
+    # The table alone swaps in below the chart, so only the body and the page compute its data.
+    if template != "_depot_table.html":
+        analysis = orderbook.analysis()
+        context["chart_data"] = (
+            None if analysis is None else {"history": _history(analysis.history)}
+        )
     response = _TEMPLATES.TemplateResponse(request, template, context)
     # The same address answers with a table or a page, so a cache must not mix them up.
     response.headers["Vary"] = "HX-Request"
@@ -231,6 +238,10 @@ def _share(s: Share) -> dict[str, object]:
     return {"label": s.label, "value": s.value, "pct": s.pct}
 
 
+def _history(points: list[HistoryPoint]) -> list[dict[str, object]]:
+    return [{"day": p.day, "market_value": p.market_value, "cost": p.cost} for p in points]
+
+
 @router.get("/analysis")
 def analysis_page(request: Request) -> HTMLResponse:
     """The charts of the depot, or an empty state without them while no order is recorded."""
@@ -239,10 +250,7 @@ def analysis_page(request: Request) -> HTMLResponse:
     chart_data = None
     if analysis is not None:
         chart_data = {
-            "history": [
-                {"day": p.day, "market_value": p.market_value, "cost": p.cost}
-                for p in analysis.history
-            ],
+            "history": _history(analysis.history),
             "by_security": [_share(s) for s in analysis.by_security],
             "by_type": [_share(s) for s in analysis.by_type],
             "gains": [{"label": p.security.name, "value": p.total_gain} for p in analysis.gains],

@@ -19,5 +19,10 @@
 {% endif %}
 </div>
 {% endif %}
+{% if chart_data %}
+<h2>Verlauf</h2>
+<div id="history-chart" class="chart" role="img" aria-label="Marktwert und Einstand des Depots je Monatsende"></div>
+<script type="application/json" id="chart-data">{{ chart_data | tojson }}</script>
+{% endif %}
 {% include "_depot_table.html" %}
 </div>
