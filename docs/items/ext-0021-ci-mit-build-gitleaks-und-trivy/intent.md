@@ -27,7 +27,7 @@ Request den Build mit allen Checks, sucht Geheimnisse in der ganzen
 Historie und Lücken in den Abhängigkeiten. Die Funde von Trivy stehen im
 Reiter „Security → Code scanning“. Ein wöchentlicher Lauf meldet neue
 Lücken auch ohne Änderung, und Dependabot schlägt neue Versionen der
-Actions vor.
+Actions vor, gitleaks und Trivy eingeschlossen.
 
 ## Value
 
@@ -105,11 +105,13 @@ Ein Workflow `ci.yml` mit drei Jobs auf `ubuntu-24.04`; oben steht
   `astral-sh/setup-uv` mit `enable-cache: true`, dann `uv sync --locked`
   und `uv run poe check`. uv liest die Python-Version aus
   `.python-version`.
-- **`gitleaks`:** Checkout mit `fetch-depth: 0`. Dann lädt `curl` gitleaks
-  8.30.1 von den Releases von GitHub herunter, `sha256sum -c` prüft die
-  Datei gegen die feste Prüfsumme, und
-  `gitleaks git --redact --verbose --exit-code 1 .` durchsucht die
-  Historie. So braucht der Job keine fremde Action und kein Token
+- **`gitleaks`:** Checkout mit `fetch-depth: 0`, dann
+  `gitleaks/gitleaks-action`. Als Umgebung bekommt die Action
+  `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` und
+  `GITLEAKS_ENABLE_COMMENTS: false`; ohne Kommentare im Pull Request
+  reicht `contents: read`. Ein `GITLEAKS_LICENSE` ist im persönlichen
+  Konto nicht nötig. Als Action hält Dependabot gitleaks aktuell, was
+  bei einer Binärdatei mit fester Prüfsumme nicht ginge
   (Produktinhaber, 2026-12-20).
 - **`trivy`:** Er bekommt `permissions: contents: read, security-events:
   write`.
@@ -124,17 +126,17 @@ Ein Workflow `ci.yml` mit drei Jobs auf `ubuntu-24.04`; oben steht
   `package-ecosystem: github-actions`, `directory: /` und
   `schedule.interval: weekly`.
 
-Die Sandbox der Läufe erreicht GitHub nicht, darum stehen Pins und
-Prüfsumme hier. Jede Version ist mindestens zwei Wochen alt und wurde am
+Die Sandbox der Läufe erreicht GitHub nicht, darum stehen die Pins
+hier. Jede Version ist mindestens zwei Wochen alt und wurde am
 2026-12-20 mit `git ls-remote` und der Release-Seite nachgeschlagen:
 
-| Action oder Programm | Version | Commit-SHA oder SHA-256 |
+| Action | Version | Commit-SHA |
 |---|---|---|
 | `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
 | `astral-sh/setup-uv` | v10.4.2 | `36300bab3f61b84e19f32b6bd26b7897f3c7e951` |
 | `aquasecurity/trivy-action` | v0.36.0 | `ed142fd0673e97e23eac54620cfb913e5ce36c25` |
 | `github/codeql-action/upload-sarif` | v4.39.5 | `915412ff23e8b7659517e607487dbeae018f2934` |
-| `gitleaks_8.30.1_linux_x64.tar.gz` | 8.30.1 | `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb` |
+| `gitleaks/gitleaks-action` | v3.0.0 | `e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e` |
 
 Der Test liest beide Dateien als Text und prüft sie mit regulären
 Ausdrücken. Ein YAML-Parser wäre eine neue Abhängigkeit, mit Stubs für
@@ -142,7 +144,7 @@ mypy, und damit eine Änderung an `pyproject.toml` und `uv.lock`. Darum
 hält der Workflow eine einfache Form ein: ein Schlüssel pro Zeile, keine
 Anker und keine Flussschreibweise.
 
-(agent's choice, to confirm: Q1)
+(architect, 2026-12-20: Q1)
 
 Bekannte Fallen beim ersten Lauf auf GitHub:
 
@@ -158,8 +160,8 @@ Bekannte Fallen beim ersten Lauf auf GitHub:
    AC-5 und die Einstellungen von AC-1 bis AC-4 und AC-6 gegen
    `.github/workflows/ci.yml` und `.github/dependabot.yml`. Er scheitert,
    weil beide Dateien fehlen.
-2. `.github/workflows/ci.yml` mit den drei Jobs, den Pins und der
-   Prüfsumme aus der Tabelle.
+2. `.github/workflows/ci.yml` mit den drei Jobs und den Pins aus der
+   Tabelle.
 3. `.github/dependabot.yml` für `github-actions`.
 4. `uv run poe check` ist am Tip grün. Nach dem Push sieht der
    Produktinhaber den ersten Lauf auf GitHub und den Reiter Code
