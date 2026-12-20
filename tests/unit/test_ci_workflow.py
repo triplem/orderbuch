@@ -95,6 +95,48 @@ def test_every_action_is_pinned_to_a_full_commit_sha_with_its_version_as_comment
     assert found == PINS
 
 
+UPLOAD_SARIF_PIN = re.compile(r"upload-sarif@[0-9a-f]{40} # v\d+\.\d+\.\d+")
+OTHER_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def _pins_hold(text: str) -> bool:
+    try:
+        return _pinned_actions(text) == ACTIONS
+    except AssertionError:
+        return False
+
+
+def _with_upload_sarif_pin(pin: str) -> str:
+    text, count = UPLOAD_SARIF_PIN.subn(
+        lambda _: f"upload-sarif@{pin}", WORKFLOW.read_text(encoding="utf-8")
+    )
+    assert count == 1
+    return text
+
+
+def test_a_dependabot_update_to_another_sha_and_version_keeps_the_pins_valid() -> None:
+    assert _pins_hold(_with_upload_sarif_pin(f"{OTHER_SHA} # v4.39.7"))
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        pytest.param("v4 # v4.39.7", id="tag instead of sha"),
+        pytest.param(f"{OTHER_SHA[:7]} # v4.39.7", id="short sha"),
+        pytest.param(OTHER_SHA, id="no version comment"),
+    ],
+)
+def test_a_pin_without_full_sha_and_version_comment_is_rejected(pin: str) -> None:
+    assert not _pins_hold(_with_upload_sarif_pin(pin))
+
+
+def test_a_further_action_is_rejected() -> None:
+    text = (
+        WORKFLOW.read_text(encoding="utf-8") + f"      - uses: actions/cache@{OTHER_SHA} # v4.2.0\n"
+    )
+    assert not _pins_hold(text)
+
+
 def test_the_workflow_grants_only_contents_read_at_the_top() -> None:
     assert _block(_workflow(), "permissions", 0) == ["  contents: read"]
 
