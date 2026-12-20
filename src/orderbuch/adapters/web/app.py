@@ -172,6 +172,12 @@ def _depot_response(
         template = "_depot_body.html"
     elif swap:
         template = "_depot_table.html"
+    # The table alone swaps in below the chart, so only the body and the page compute its data.
+    if template != "_depot_table.html":
+        analysis = orderbook.analysis()
+        context["chart_data"] = (
+            None if analysis is None else {"history": _history(analysis.history)}
+        )
     response = _TEMPLATES.TemplateResponse(request, template, context)
     # The same address answers with a table or a page, so a cache must not mix them up.
     response.headers["Vary"] = "HX-Request"
