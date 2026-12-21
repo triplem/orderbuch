@@ -26,8 +26,9 @@ types = "mypy --strict src tests"
 arch = "lint-imports"
 dup = "pylint --disable=all --enable=duplicate-code src tests"
 dead = "vulture src tests vulture_allowlist.py --min-confidence 80"
+docs = "zensical build --strict"
 test = "pytest"
-check = ["lock", "fmt", "lint", "types", "arch", "dup", "dead", "test"]
+check = ["lock", "fmt", "lint", "types", "arch", "dup", "dead", "docs", "test"]
 
 [tool.ruff]
 line-length = 100
@@ -113,4 +114,5 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "vulture>=2.16",
+    "zensical>=0.1.7",
 ]
