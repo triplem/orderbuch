@@ -1,0 +1,6 @@
+[project]
+site_name = "Orderbuch"
+
+[project.theme]
+language = "de"
+font = false
