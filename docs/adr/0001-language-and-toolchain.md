@@ -28,8 +28,9 @@ We will build the project in Python 3.14 and manage it with uv.
   Abhängigkeiten aus dem eingecheckten `uv.lock`.
 - Der eine Build-Befehl ist `uv run poe check` (`checks.build` in
   `synapse.toml`). poethepoet ist eine Dev-Abhängigkeit; der Task
-  `check` in `pyproject.toml` führt der Reihe nach aus: `uv lock --check`
-  und die Prüfungen aus ADR-0002, ADR-0003 und ADR-0004.
+  `check` in `pyproject.toml` führt der Reihe nach aus: `uv lock --check`,
+  die Prüfungen aus ADR-0002 und ADR-0003, den strengen Build der Doku
+  mit Zensical (Task `docs`) und die Tests aus ADR-0004.
 - Laufzeit-Stack: FastAPI mit uvicorn, Jinja2-Templates, HTMX, Apache
   ECharts, SQLite über die Standardbibliothek, pypdf, pyxirr. HTMX und
   ECharts liegen als statische Dateien im Repository, damit die Oberfläche
@@ -62,3 +63,7 @@ We will build the project in Python 3.14 and manage it with uv.
 - 2026-12-16, ext-0012: pypdf statt pdfplumber für den Text der PDFs;
   pypdf ist reines Python ohne weitere Abhängigkeiten, pdfplumber brächte
   pdfminer.six, cryptography, Pillow und pypdfium2.
+- 2026-12-21, ext-0025: Der Task `check` baut auch die Doku aus README
+  und `docs/` mit Zensical im strengen Modus (Task `docs`), damit ein
+  kaputter Link den Build scheitern lässt; die Seite geht auf GitHub
+  Pages.
