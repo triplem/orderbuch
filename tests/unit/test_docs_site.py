@@ -1,6 +1,7 @@
 """The documentation site built from README and docs/ with Zensical (ext-0025)."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -9,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
 BROKEN_TARGET = "gibt-es-nicht.md"
+# Zensical colours its report character by character, even without a terminal.
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def _copy_sources(target: Path) -> None:
@@ -67,7 +70,7 @@ def test_link_to_missing_page_fails_the_build_and_names_it(tmp_path: Path) -> No
     result = _build(tmp_path)
 
     assert result.returncode != 0
-    assert BROKEN_TARGET in result.stdout + result.stderr
+    assert BROKEN_TARGET in ANSI_ESCAPE.sub("", result.stdout + result.stderr)
 
 
 def test_start_page_is_a_link_to_the_readme() -> None:
