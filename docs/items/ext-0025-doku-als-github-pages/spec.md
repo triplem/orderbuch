@@ -75,7 +75,7 @@ sonst von `fonts.googleapis.com` und `fonts.gstatic.com` lädt; jeder
 Besucher der Seite schickte dorthin seine Adresse. Ohne den Schlüssel
 lädt die gebaute Seite nichts von außen, sie verlinkt nur nach außen.
 
-(agent's choice, to confirm: Q3)
+(architect, 2026-12-21: Q3)
 
 **Startseite.** `docs/index.md` ist ein relativer Symlink auf
 `../README.md` (Produktinhaber, 2026-12-21). Zensical folgt ihm; der
@@ -101,7 +101,7 @@ zu Ende laufen.
 `actions/configure-pages` fehlt: Die Seite braucht keine Basis-URL aus
 den Einstellungen, weil Zensical relative Links schreibt.
 
-(agent's choice, to confirm: Q1)
+(architect, 2026-12-21: Q1)
 
 ## Interfaces
 
@@ -129,7 +129,7 @@ mit `symlinks=True`) und führt dort
 - Der Task `check` in `pyproject.toml` (mit `tomllib` gelesen) enthält
   `docs`, und `docs` ist `zensical build --strict`.
 
-(agent's choice, to confirm: Q2)
+(architect, 2026-12-21: Q2)
 
 **AC-3, AC-4: `.github/workflows/pages.yml`**, in der flachen Form von
 `ci.yml` (ein Schlüssel je Zeile, keine Anker, kein Flow-Stil):
