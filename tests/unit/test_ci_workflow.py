@@ -11,6 +11,7 @@ import pytest
 
 ROOT = Path(__file__).parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+PAGES = ROOT / ".github" / "workflows" / "pages.yml"
 DEPENDABOT = ROOT / ".github" / "dependabot.yml"
 
 ACTIONS = {
@@ -44,12 +45,12 @@ def _block(lines: list[str], key: str, indent: int) -> list[str]:
     return []
 
 
-def _workflow() -> list[str]:
-    return WORKFLOW.read_text(encoding="utf-8").splitlines()
+def _workflow(workflow: Path = WORKFLOW) -> list[str]:
+    return workflow.read_text(encoding="utf-8").splitlines()
 
 
-def _job(name: str) -> list[str]:
-    job = _block(_block(_workflow(), "jobs", 0), name, 2)
+def _job(name: str, workflow: Path = WORKFLOW) -> list[str]:
+    job = _block(_block(_workflow(workflow), "jobs", 0), name, 2)
     assert job, f"job {name} is missing"
     return job
 
@@ -64,8 +65,8 @@ def _steps(job: list[str]) -> list[list[str]]:
     return steps
 
 
-def _step(job: str, action: str) -> list[str]:
-    for step in _steps(_job(job)):
+def _step(job: str, action: str, workflow: Path = WORKFLOW) -> list[str]:
+    for step in _steps(_job(job, workflow)):
         if any(line.strip().startswith(f"uses: {action}@") for line in step):
             return step
     raise AssertionError(f"job {job} does not use {action}")
@@ -75,8 +76,8 @@ def _settings(lines: list[str]) -> dict[str, str]:
     return dict(line.strip().split(": ", 1) for line in lines)
 
 
-def _runs(job: str) -> str:
-    return "\n".join(line for step in _steps(_job(job)) for line in step)
+def _runs(job: str, workflow: Path = WORKFLOW) -> str:
+    return "\n".join(line for step in _steps(_job(job, workflow)) for line in step)
 
 
 def _pinned_actions(text: str) -> set[str]:
@@ -227,3 +228,46 @@ def test_dependabot_proposes_new_action_versions_weekly() -> None:
         "    schedule:",
         "      interval: weekly",
     ]
+
+
+PAGES_ACTIONS = {
+    "actions/checkout",
+    "astral-sh/setup-uv",
+    "actions/upload-pages-artifact",
+    "actions/deploy-pages",
+}
+
+
+def test_every_action_of_pages_is_pinned_to_a_full_commit_sha_with_its_version_as_comment() -> None:
+    assert _pinned_actions(PAGES.read_text(encoding="utf-8")) == PAGES_ACTIONS
+
+
+def test_only_the_deploy_job_of_pages_may_write_pages_and_an_id_token() -> None:
+    assert _block(_workflow(PAGES), "permissions", 0) == ["  contents: read"]
+    assert _block(_job("deploy", PAGES), "permissions", 4) == [
+        "      pages: write",
+        "      id-token: write",
+    ]
+    assert _block(_job("build", PAGES), "permissions", 4) == []
+    assert len(re.findall(r":\s*write\b", PAGES.read_text(encoding="utf-8"))) == 2
+
+
+def test_a_push_to_main_and_a_manual_run_trigger_pages() -> None:
+    assert _block(_workflow(PAGES), "on", 0) == [
+        "  push:",
+        "    branches:",
+        "      - main",
+        "  workflow_dispatch:",
+    ]
+
+
+def test_pages_deploys_only_after_the_build_and_only_from_main() -> None:
+    deploy = _job("deploy", PAGES)
+    assert "    needs: build" in deploy
+    assert "    if: github.ref == 'refs/heads/main'" in deploy
+
+
+def test_pages_builds_the_site_with_the_locked_dependencies_and_uploads_it() -> None:
+    assert re.search(r"run: uv sync --locked\n.*run: uv run poe docs$", _runs("build", PAGES), re.M)
+    upload = _step("build", "actions/upload-pages-artifact", PAGES)
+    assert _settings(_block(upload, "with", 8)) == {"path": "site"}
