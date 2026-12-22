@@ -60,7 +60,7 @@ Gewählt ist die htmx-Anfrage. Das Fragment selbst trägt
 Formular fragt nach einer Pause von 300 ms einmal nach; der Endpunkt
 liest nur `quantity`, `price` und `costs`.
 
-(agent's choice, to confirm: Q1)
+(architect, 2026-12-22: Q1)
 
 **Erstes Zeichnen.** Die Jinja-Funktion `cost_hint` (als globale
 Funktion der Templates registriert, neben den Filtern `eur` und `pct`)
@@ -69,7 +69,7 @@ ruft die Domain-Funktion mit `form.quantity`, `form.price` und
 `_purchase_response`, `_sale_response` und `_order_response` einen
 neuen Schlüssel im Kontext.
 
-(agent's choice, to confirm: Q2)
+(architect, 2026-12-22: Q2)
 
 **Darstellung.** `<p class="msg">` wie die Fehlermeldungen eines Felds,
 also in der Farbe für Verlust; Anteil mit dem Filter `pct`, Volumen mit
