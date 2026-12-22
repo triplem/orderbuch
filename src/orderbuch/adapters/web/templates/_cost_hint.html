@@ -1,0 +1,7 @@
+{#- hx-target="this" keeps the swap here; inherited from the form it would replace the form. #}
+{%- set live = 'hx-get="/orders/cost-hint" hx-trigger="input from:closest form delay:300ms" hx-include="closest form" hx-target="this" hx-swap="outerHTML"' %}
+{%- if hint %}
+<p id="cost-hint" class="msg" {{ live|safe }}>Die Kosten sind {{ hint.share|pct }} % des Ordervolumens ({{ hint.volume|eur }} €). Ab 2 % lohnt sich eine größere Order oder ein Sparplan.</p>
+{%- else %}
+<p id="cost-hint" hidden {{ live|safe }}></p>
+{%- endif %}

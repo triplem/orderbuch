@@ -74,6 +74,27 @@ def parse_quantity(text: str) -> int | None:
     return int(text)
 
 
+COST_HINT_SHARE = Decimal("0.02")
+
+
+@dataclass(frozen=True)
+class CostHint:
+    share: Decimal  # costs / volume, unrounded (ADR-0005)
+    volume: Decimal  # quantity * price
+
+
+def cost_hint(quantity: str, price: str, costs: str) -> CostHint | None:
+    """The share of the costs in the volume of an order as typed, once it is 2 % or more."""
+    shares = parse_quantity(quantity)
+    unit_price = parse_decimal(price)
+    amount = parse_decimal(costs)
+    if shares is None or unit_price is None or amount is None or unit_price <= 0 or amount < 0:
+        return None
+    volume = shares * unit_price
+    share = amount / volume
+    return CostHint(share, volume) if share >= COST_HINT_SHARE else None
+
+
 def _parse_date(text: str) -> date | None:
     text = text.strip()
     german = _GERMAN_DATE.fullmatch(text)

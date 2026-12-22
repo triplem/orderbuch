@@ -21,6 +21,7 @@
   {{ field("quantity", "Stück *", errors, form.quantity, attrs='inputmode="numeric" placeholder="ganze Zahl"') }}
   {{ field("price", "Kaufkurs (€) *", errors, form.price, attrs='inputmode="decimal"') }}
   {{ field("costs", "Kosten (€)", errors, form.costs, attrs='inputmode="decimal" placeholder="0,00"') }}
+  {% with hint = cost_hint(form.quantity, form.price, form.costs) %}{% include "_cost_hint.html" %}{% endwith %}
   {{ field("venue", "Handelsplatz", errors, form.venue) }}
   {{ field("note", "Notiz", errors, form.note) }}
   <button type="submit">Speichern</button>
