@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 
+from orderbuch.adapters.web.format import pct
 from orderbuch.domain.fifo import OpenLot
 from orderbuch.domain.model import (
     DepotColumn,
@@ -709,6 +710,9 @@ A, B, W = "Alt-Aktie", "Beispiel-Aktie", "Welt-ETF"
         (DepotColumn.TOTAL_GAIN, [B, A, W], [W, A, B]),
         (DepotColumn.TOTAL_PCT, [B, A, W], [W, A, B]),
         (DepotColumn.XIRR, [W, A, B], [W, A, B]),
+        # A closed position has paid its costs, so it sorts by them like an open one.
+        (DepotColumn.ORDER_COSTS, [A, W, B], [B, W, A]),
+        (DepotColumn.COST_RATIO, [A, W, B], [B, W, A]),
     ],
 )
 def test_sort_positions_by_every_column_in_both_directions(
@@ -723,7 +727,7 @@ def test_sort_positions_by_every_column_in_both_directions(
     assert [p.security.name for p in down] == descending
 
 
-def test_depot_columns_are_the_thirteen_columns_of_the_depot() -> None:
+def test_depot_columns_are_the_fifteen_columns_of_the_depot() -> None:
     assert [c.value for c in DepotColumn] == [
         "name",
         "quantity",
@@ -738,6 +742,8 @@ def test_depot_columns_are_the_thirteen_columns_of_the_depot() -> None:
         "total_gain",
         "total_pct",
         "xirr",
+        "order_costs",
+        "cost_ratio",
     ]
 
 
@@ -1045,3 +1051,65 @@ def test_sort_by_avg_price_gap_puts_the_closed_position_last_as_in_ac_4(
     ordered = sort_positions(positions, DepotColumn.AVG_PRICE_GAP, descending=descending)
 
     assert [p.security.name for p in ordered] == names
+
+
+# The position of AC-1 of ext-0027: two purchases and a sale, each with costs.
+COSTLY = Security(6, "DE000BASF111", "Kosten-Aktie", SecurityType.STOCK)
+COSTLY_TRADES = [
+    Trade(
+        10, 6, TradeKind.BUY, date(2025, 3, 3), 10, Decimal("50.00"), Decimal("5.00"), None, None
+    ),
+    Trade(
+        11, 6, TradeKind.BUY, date(2025, 6, 2), 10, Decimal("60.00"), Decimal("7.00"), None, None
+    ),
+    Trade(
+        12, 6, TradeKind.SELL, date(2025, 9, 1), 5, Decimal("70.00"), Decimal("4.90"), None, None
+    ),
+]
+
+
+def _costly() -> PositionValue:
+    return value_position(COSTLY, COSTLY_TRADES, [], today=VALUATION_DAY)
+
+
+def test_order_costs_sum_the_costs_of_purchases_and_sales_as_in_ac_1() -> None:
+    position = _costly()
+
+    assert position.order_costs == Decimal("16.90")
+    assert position.order_volume == Decimal("1450.00")
+    assert position.cost_ratio == Decimal("16.90") / Decimal("1450.00")
+    assert pct(position.cost_ratio) == "1,17"
+
+
+def test_orders_without_costs_have_no_costs_and_no_cost_ratio_as_in_ac_4() -> None:
+    closed = value_position(OLD_STOCK, [OLD_BUY, OLD_SELL], [], today=VALUATION_DAY)
+
+    assert closed.order_costs == 0
+    assert closed.order_volume == Decimal("1050.00")
+    assert closed.cost_ratio == 0
+    assert pct(closed.cost_ratio) == "0,00"
+
+
+def test_depot_divides_the_sums_of_costs_and_volume_also_of_a_closed_position_as_in_ac_2() -> None:
+    buy = Trade(
+        13, 4, TradeKind.BUY, date(2025, 1, 2), 10, Decimal("50.00"), Decimal("1.00"), None, None
+    )
+    sell = Trade(
+        14, 4, TradeKind.SELL, date(2025, 5, 2), 10, Decimal("55.00"), Decimal("1.00"), None, None
+    )
+    closed = value_position(OLD_STOCK, [buy, sell], [], today=VALUATION_DAY)
+
+    depot = value_depot([_costly(), closed], today=VALUATION_DAY)
+
+    assert depot.order_costs == Decimal("18.90")
+    assert depot.order_volume == Decimal("2500.00")
+    # From the sums, not the mean of 1,17 % and 0,19 %, which would show 0,68.
+    assert depot.cost_ratio == Decimal("18.90") / Decimal("2500.00")
+    assert pct(depot.cost_ratio) == "0,76"
+
+
+def test_empty_depot_has_a_cost_ratio_of_zero() -> None:
+    depot = value_depot([], today=VALUATION_DAY)
+
+    assert depot.order_costs == 0
+    assert depot.cost_ratio == 0

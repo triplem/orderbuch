@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from html import unescape
 
 import pytest
@@ -21,7 +22,9 @@ from orderbuch.domain.model import DepotColumn
 UP = "\N{BLACK UP-POINTING TRIANGLE}"
 DOWN = "\N{BLACK DOWN-POINTING TRIANGLE}"
 NONE: frozenset[DepotColumn] = frozenset()
-DEFAULT = DepotView(DepotColumn.NAME, descending=False, hidden=NONE, closed=False)
+# Without a chosen view the costs and their ratio stay hidden (ext-0027).
+COSTS = frozenset({DepotColumn.ORDER_COSTS, DepotColumn.COST_RATIO})
+DEFAULT = DepotView(DepotColumn.NAME, descending=False, hidden=COSTS, closed=False)
 LABELS = [
     (DepotColumn.NAME, "Wertpapier"),
     (DepotColumn.QUANTITY, "Stück"),
@@ -36,11 +39,18 @@ LABELS = [
     (DepotColumn.TOTAL_GAIN, "Gesamt (€)"),
     (DepotColumn.TOTAL_PCT, "Gesamt (%)"),
     (DepotColumn.XIRR, "Rendite p. a. (%)"),
+    (DepotColumn.ORDER_COSTS, "Kosten (€)"),
+    (DepotColumn.COST_RATIO, "Kostenquote (%)"),
 ]
+SHOWN = [(column, label) for column, label in LABELS if column not in COSTS]
 
 
 def test_parse_view_without_values_is_the_default_view() -> None:
-    assert parse_view("", "", "", "") == DEFAULT
+    assert parse_view("", "", None, "") == DEFAULT
+
+
+def test_parse_view_with_an_empty_hide_shows_every_column_as_in_ext_0027_ac_3() -> None:
+    assert parse_view("", "", "", "") == replace(DEFAULT, hidden=NONE)
 
 
 @pytest.mark.parametrize(
@@ -54,7 +64,9 @@ def test_parse_view_without_values_is_the_default_view() -> None:
 def test_parse_view_with_unknown_values_is_the_default_view_as_in_ac_6(
     sort: str, direction: str, hide: str, closed: str
 ) -> None:
-    assert parse_view(sort, direction, hide, closed) == DEFAULT
+    # A hide that names no known column hides none, as an empty one does.
+    assert parse_view(sort, direction, hide, closed) == replace(DEFAULT, hidden=NONE)
+    assert parse_view(sort, direction, None, closed) == DEFAULT
 
 
 def test_parse_view_reads_column_direction_and_closed() -> None:
@@ -80,7 +92,7 @@ def test_depot_url_of_the_default_view_is_the_start_page() -> None:
 
 
 def test_depot_url_names_sort_direction_and_closed() -> None:
-    view = DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=NONE, closed=True)
+    view = DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=COSTS, closed=True)
 
     assert depot_url(view) == "/?sort=gain_pct&dir=desc&closed=1"
     assert depot_url(DEFAULT, sort=DepotColumn.GAIN_PCT) == "/?sort=gain_pct&dir=asc"
@@ -88,7 +100,7 @@ def test_depot_url_names_sort_direction_and_closed() -> None:
 
 
 def test_depot_url_changes_one_value_and_keeps_the_others() -> None:
-    view = DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=NONE, closed=True)
+    view = DepotView(DepotColumn.GAIN_PCT, descending=True, hidden=COSTS, closed=True)
 
     assert depot_url(view, closed=False) == "/?sort=gain_pct&dir=desc"
     assert (
@@ -195,10 +207,10 @@ def test_every_heading_sorts_its_column_ascending_first(
 ) -> None:
     _depot_of_the_intent(valuation_client)
 
-    url = _link(_page(valuation_client, "/"), label)
+    url = _link(_page(valuation_client, "/?hide="), label)
     page = _page(valuation_client, url)
 
-    assert url == f"/?sort={column.value}&dir=asc"
+    assert url == f"/?sort={column.value}&dir=asc&hide="
     assert f"{label} {UP}" in _rows(page)[0]
     assert len(_arrows(page)) == 1
     assert '<th aria-sort="ascending">' in page
@@ -220,7 +232,7 @@ def test_headings_keep_the_closed_positions_in_their_links(valuation_client: Tes
     _depot_of_the_intent(valuation_client)
     page = _page(valuation_client, "/?closed=1")
 
-    links = [_link(page, label) for _, label in LABELS]
+    links = [_link(page, label) for _, label in SHOWN]
     sorted_page = _page(valuation_client, _link(page, "Gewinn (%)"))
 
     assert all(link.endswith("&closed=1") for link in links)
@@ -336,7 +348,13 @@ def test_depot_url_names_the_hidden_columns_in_the_order_of_the_table() -> None:
 
     assert depot_url(view) == "/?sort=gain_pct&dir=desc&hide=realized,dividends&closed=1"
     assert depot_url(DEFAULT, hidden=frozenset({DepotColumn.XIRR})) == "/?hide=xirr"
-    assert depot_url(view, hidden=NONE, closed=False) == "/?sort=gain_pct&dir=desc"
+    assert depot_url(view, hidden=COSTS, closed=False) == "/?sort=gain_pct&dir=desc"
+
+
+def test_depot_url_names_an_empty_hide_when_every_column_shows_as_in_ext_0027_ac_3() -> None:
+    assert depot_url(DEFAULT, hidden=NONE) == "/?hide="
+    assert depot_url(DEFAULT, hidden=NONE, closed=True) == "/?hide=&closed=1"
+    assert depot_url(DEFAULT, hidden=frozenset({DepotColumn.COST_RATIO})) == "/?hide=cost_ratio"
 
 
 def _cells(row: str) -> list[str]:
@@ -384,12 +402,12 @@ def test_depot_without_realized_and_dividends_leaves_them_out_everywhere_as_in_a
     valuation_client: TestClient,
 ) -> None:
     _depot_of_the_intent(valuation_client)
-    full = _table(_page(valuation_client, "/?closed=1"))
+    full = _table(_page(valuation_client, "/?hide=&closed=1"))
 
     table = _table(_page(valuation_client, "/?hide=realized,dividends&closed=1"))
 
     assert table == _without(full, DepotColumn.REALIZED, DepotColumn.DIVIDENDS)
-    assert [len(row) for row in table] == [11] * 5
+    assert [len(row) for row in table] == [13] * 5
     assert table[-1][0] == "Summe"
     assert "Realisiert (€)" not in table[0]
     assert "Dividenden (€)" not in table[0]
@@ -400,7 +418,7 @@ def test_every_column_but_the_name_can_be_hidden(
     valuation_client: TestClient, column: DepotColumn, label: str
 ) -> None:
     _depot_of_the_intent(valuation_client)
-    full = _table(_page(valuation_client, "/?closed=1"))
+    full = _table(_page(valuation_client, "/?hide=&closed=1"))
 
     table = _table(_page(valuation_client, f"/?hide={column.value}&closed=1"))
 
@@ -413,7 +431,7 @@ def test_the_name_in_hide_is_ignored_as_in_ac_4(valuation_client: TestClient) ->
 
     page = _page(valuation_client, "/?hide=name")
 
-    assert _table(page) == _table(_page(valuation_client, "/"))
+    assert _table(page) == _table(_page(valuation_client, "/?hide="))
     assert _table(page)[0][0] == f"Wertpapier {UP}"
 
 
@@ -435,7 +453,7 @@ def test_unticking_realized_and_dividends_leads_to_the_address_with_hide_as_in_a
     valuation_client: TestClient,
 ) -> None:
     _depot_of_the_intent(valuation_client)
-    page = _page(valuation_client, "/")
+    page = _page(valuation_client, "/?hide=")
 
     response = _submit(valuation_client, page, {DepotColumn.REALIZED, DepotColumn.DIVIDENDS})
 
@@ -450,6 +468,18 @@ def test_ticking_them_again_shows_them_again_as_in_ac_4(valuation_client: TestCl
     page = _page(valuation_client, "/?hide=realized,dividends")
 
     response = _submit(valuation_client, page, untick=set())
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/?hide="
+
+
+def test_menu_without_costs_and_cost_ratio_leads_to_the_start_page_as_in_ext_0027_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/?hide=realized,dividends")
+
+    response = _submit(valuation_client, page, untick=set(COSTS))
 
     assert response.status_code == 303
     assert response.headers["location"] == "/"
@@ -504,7 +534,7 @@ def test_view_of_ac_5_reached_by_clicks_is_the_same_after_reloading_its_address(
     valuation_client: TestClient,
 ) -> None:
     _depot_of_the_intent(valuation_client)
-    start = _page(valuation_client, "/")
+    start = _page(valuation_client, "/?hide=")
     switch = re.search(r'<a class="switch"[^>]*href="([^"]*)"', start)
     assert switch is not None
     with_closed = _page(valuation_client, unescape(switch.group(1)))
@@ -531,7 +561,7 @@ def test_headings_keep_the_hidden_columns_in_their_links(valuation_client: TestC
 
     assert _link(page, "Gewinn (%)") == "/?sort=gain_pct&dir=asc&hide=realized&closed=1"
     assert _link(page, "Wertpapier") == "/?sort=name&dir=desc&hide=realized&closed=1"
-    assert len(_table(sorted_page)[0]) == 12
+    assert len(_table(sorted_page)[0]) == 14
 
 
 def test_menu_keeps_the_sort_and_the_closed_positions(valuation_client: TestClient) -> None:
@@ -576,7 +606,7 @@ def test_depot_sorts_by_the_gap_with_the_closed_position_last_as_in_ac_4(
 
 def test_hiding_the_gap_keeps_the_mark_at_the_name_as_in_ac_5(client: TestClient) -> None:
     _depot_around_the_avg_price(client)
-    page = _page(client, "/")
+    page = _page(client, "/?hide=")
 
     response = _submit(client, page, {DepotColumn.AVG_PRICE_GAP})
     hidden = _page(client, response.headers["location"])
@@ -586,3 +616,77 @@ def test_hiding_the_gap_keeps_the_mark_at_the_name_as_in_ac_5(client: TestClient
     assert "Abstand zum Ø-Kaufkurs (%)" not in _table(hidden)[0]
     assert hidden.count(BELOW) == 1
     assert _checkboxes(_menu(hidden))["avg_price_gap"] is False
+
+
+def test_depot_without_hide_leaves_out_costs_and_cost_ratio_as_in_ext_0027_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    page = _page(valuation_client, "/?closed=1")
+
+    assert _table(page)[0] == [f"Wertpapier {UP}", *(label for _, label in SHOWN[1:])]
+    assert all(len(row) == len(SHOWN) for row in _table(page))
+    assert {value for value, ticked in _checkboxes(_menu(page)).items() if not ticked} == {
+        "order_costs",
+        "cost_ratio",
+    }
+
+
+def test_depot_with_an_empty_hide_shows_costs_and_cost_ratio_as_in_ext_0027_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    page = _page(valuation_client, "/?hide=&closed=1")
+
+    assert _table(page)[0] == [f"Wertpapier {UP}", *(label for _, label in LABELS[1:])]
+    assert all(_checkboxes(_menu(page)).values())
+
+
+def test_old_bookmark_with_hide_shows_costs_and_hides_only_its_column_as_in_ext_0027(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    full = _table(_page(valuation_client, "/?hide=&closed=1"))
+
+    table = _table(_page(valuation_client, "/?hide=gain&closed=1"))
+
+    assert table == _without(full, DepotColumn.GAIN)
+    assert "Gewinn (€)" not in table[0]
+    assert table[0][-2:] == ["Kosten (€)", "Kostenquote (%)"]
+
+
+@pytest.mark.parametrize(
+    ("direction", "names", "arrow"),
+    [
+        ("asc", ["Alt-Aktie", "Welt-ETF", "Beispiel-Aktie"], UP),
+        ("desc", ["Beispiel-Aktie", "Welt-ETF", "Alt-Aktie"], DOWN),
+    ],
+)
+def test_depot_sorts_by_the_cost_ratio_with_the_closed_position_by_its_value_as_in_ext_0027_ac_3(
+    valuation_client: TestClient, direction: str, names: list[str], arrow: str
+) -> None:
+    _depot_of_the_intent(valuation_client)
+
+    page = _page(valuation_client, f"/?sort=cost_ratio&dir={direction}&hide=&closed=1")
+
+    assert _names(page) == names
+    assert _arrows(page) == [f"(%) {arrow}"]
+    sorted_heading = "ascending" if direction == "asc" else "descending"
+    assert re.search(rf'<th aria-sort="{sorted_heading}"><a [^>]*>\s*Kostenquote \(%\)', page)
+
+
+def test_heading_of_the_costs_sorts_by_them_and_keeps_the_empty_hide_as_in_ext_0027_ac_3(
+    valuation_client: TestClient,
+) -> None:
+    _depot_of_the_intent(valuation_client)
+    page = _page(valuation_client, "/?hide=&closed=1")
+
+    url = _link(page, "Kosten (€)")
+    sorted_page = _page(valuation_client, url)
+
+    assert url == "/?sort=order_costs&dir=asc&hide=&closed=1"
+    assert _names(sorted_page) == ["Alt-Aktie", "Welt-ETF", "Beispiel-Aktie"]
+    assert _table(sorted_page)[0][-2:] == [f"Kosten (€) {UP}", "Kostenquote (%)"]
+    assert _table(_page(valuation_client, url)) == _table(sorted_page)

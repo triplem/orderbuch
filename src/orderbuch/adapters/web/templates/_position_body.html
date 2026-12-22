@@ -23,6 +23,7 @@
   {% else %}
   <div><span>Rendite p. a.</span><b class="{{ gain_class(position.xirr) }}">{{ position.xirr|pct }} %</b></div>
   {% endif %}
+  <div><span>Ordergebühren</span>{{ position.order_costs|eur }} € · {{ position.cost_ratio|pct }} %</div>
 </div>
 <h2>Kursverlauf</h2>
 <div id="price-chart" class="chart" role="img" aria-label="Bekannte Kurse von {{ security.name }} mit Käufen und Verkäufen"></div>

@@ -111,20 +111,31 @@ class DepotView:
     closed: bool
 
 
-_DEFAULT_VIEW = DepotView(DepotColumn.NAME, descending=False, hidden=frozenset(), closed=False)
+# The costs stay hidden until chosen, as the product owner asked (ext-0027).
+_DEFAULT_VIEW = DepotView(
+    DepotColumn.NAME,
+    descending=False,
+    hidden=frozenset({DepotColumn.ORDER_COSTS, DepotColumn.COST_RATIO}),
+    closed=False,
+)
 # The values FastAPI took as true when closed was a bool, so old addresses keep working.
 _TRUE = frozenset({"1", "true", "on", "yes"})
 
 
-def parse_view(sort: str, dir: str, hide: str, closed: str) -> DepotView:
+def parse_view(sort: str, dir: str, hide: str | None, closed: str) -> DepotView:
     """An unknown value falls back to the default view, so an old or edited address opens.
 
-    The name cannot be hidden, since it is all that tells the rows apart.
+    A hide, even an empty one, names exactly the hidden columns, so an old bookmark shows a
+    column added later; only an address without hide hides those of the default view. The name
+    cannot be hidden, since it is all that tells the rows apart.
     """
     column = DepotColumn(sort) if sort in DepotColumn else _DEFAULT_VIEW.sort
-    hidden = frozenset(DepotColumn(v) for v in hide.split(",") if v in DepotColumn) - {
-        DepotColumn.NAME
-    }
+    if hide is None:
+        hidden = _DEFAULT_VIEW.hidden
+    else:
+        hidden = frozenset(DepotColumn(v) for v in hide.split(",") if v in DepotColumn) - {
+            DepotColumn.NAME
+        }
     return DepotView(column, dir == "desc", hidden, closed=closed.lower() in _TRUE)
 
 
@@ -134,7 +145,8 @@ def depot_url(view: DepotView, **change: Any) -> str:
     params: dict[str, str] = {}
     if (target.sort, target.descending) != (_DEFAULT_VIEW.sort, _DEFAULT_VIEW.descending):
         params |= {"sort": target.sort.value, "dir": "desc" if target.descending else "asc"}
-    if target.hidden:
+    # Written in full, also empty, since a missing hide means the hidden columns of the default.
+    if target.hidden != _DEFAULT_VIEW.hidden:
         params["hide"] = ",".join(c.value for c in DepotColumn if c in target.hidden)
     if target.closed:
         params["closed"] = "1"
@@ -190,7 +202,7 @@ def depot_page(
     request: Request,
     sort: str = "",
     dir: str = "",
-    hide: str = "",
+    hide: str | None = None,
     closed: str = "",
     show: Annotated[list[str] | None, Query()] = None,
 ) -> Response:
@@ -215,12 +227,16 @@ def _current_view(request: Request) -> DepotView:
     The table swaps its view without reloading the button, so the address is the only place
     that knows the current view.
     """
-    query = parse_qs(urlsplit(request.headers.get("HX-Current-URL", "")).query)
+    # Blank values are kept, so that an empty hide stays apart from a missing one.
+    query = parse_qs(
+        urlsplit(request.headers.get("HX-Current-URL", "")).query, keep_blank_values=True
+    )
 
     def first(name: str) -> str:
         return query.get(name, [""])[0]
 
-    return parse_view(first("sort"), first("dir"), first("hide"), first("closed"))
+    hide = query["hide"][0] if "hide" in query else None
+    return parse_view(first("sort"), first("dir"), hide, first("closed"))
 
 
 @router.post("/prices/fetch")

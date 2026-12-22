@@ -67,6 +67,10 @@ class PositionValue:
     # Only the page of the position draws them, so the depot leaves them empty.
     prices: list[tuple[date, Decimal, PriceOrigin]] = field(default_factory=list)
     marks: list[tuple[date, TradeKind, int, Decimal]] = field(default_factory=list)
+    # The costs of every purchase and sale, against quantity times price of the same orders.
+    order_costs: Decimal = Decimal(0)
+    order_volume: Decimal = Decimal(0)
+    cost_ratio: Decimal = Decimal(0)
 
 
 def order_cost(p: Trade) -> Decimal:
@@ -210,6 +214,8 @@ def value_position(
     dividend_sum = sum((d.amount for d in dividends), Decimal(0))
     total_cost = sum((order_cost(t) for t in trades if t.kind is TradeKind.BUY), Decimal(0))
     total_gain = gain + realized + dividend_sum
+    order_costs = sum((t.costs for t in trades), Decimal(0))
+    order_volume = sum((t.quantity * t.price for t in trades), Decimal(0))
     return PositionValue(
         s,
         quantity,
@@ -231,6 +237,9 @@ def value_position(
         total_pct=total_gain / total_cost,
         dividend_list=_newest_dividends_first(dividends),
         xirr=xirr(cash_flows(trades, dividends, market or Decimal(0), today)),
+        order_costs=order_costs,
+        order_volume=order_volume,
+        cost_ratio=order_costs / order_volume if order_volume else Decimal(0),
     )
 
 
@@ -247,6 +256,9 @@ class DepotValue:
     total_gain: Decimal
     total_pct: Decimal
     xirr: Decimal | None
+    order_costs: Decimal = Decimal(0)
+    order_volume: Decimal = Decimal(0)
+    cost_ratio: Decimal = Decimal(0)
 
 
 def _position_flows(p: PositionValue, today: date) -> list[tuple[date, Decimal]]:
@@ -273,6 +285,8 @@ def value_depot(positions: Sequence[PositionValue], *, today: date) -> DepotValu
     dividends = sum((p.dividends for p in ordered), Decimal(0))
     total_cost = sum((p.total_cost for p in ordered), Decimal(0))
     total_gain = sum((p.total_gain for p in ordered), Decimal(0))
+    order_costs = sum((p.order_costs for p in ordered), Decimal(0))
+    order_volume = sum((p.order_volume for p in ordered), Decimal(0))
     return DepotValue(
         ordered,
         cost,
@@ -285,6 +299,9 @@ def value_depot(positions: Sequence[PositionValue], *, today: date) -> DepotValu
         total_gain=total_gain,
         total_pct=total_gain / total_cost if total_cost else Decimal(0),
         xirr=xirr([flow for p in ordered for flow in _position_flows(p, today)]),
+        order_costs=order_costs,
+        order_volume=order_volume,
+        cost_ratio=order_costs / order_volume if order_volume else Decimal(0),
     )
 
 
@@ -346,6 +363,8 @@ _SORT_KEYS: dict[DepotColumn, Callable[[PositionValue], Decimal | int | None]] =
     DepotColumn.TOTAL_GAIN: lambda p: p.total_gain,
     DepotColumn.TOTAL_PCT: lambda p: p.total_pct,
     DepotColumn.XIRR: lambda p: p.xirr,
+    DepotColumn.ORDER_COSTS: lambda p: p.order_costs,
+    DepotColumn.COST_RATIO: lambda p: p.cost_ratio,
 }
 
 
