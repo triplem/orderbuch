@@ -60,7 +60,7 @@ Folge: Ein altes Lesezeichen mit `hide=…` zeigt die beiden neuen
 Spalten, eines ohne `hide` nicht. Das Menü „Spalten“ schickt wie bisher
 die gezeigten Spalten.
 
-(agent's choice, to confirm: Q1)
+(architect, 2026-12-22: Q1)
 
 **Sortieren.** Wie die übrigen Spalten über `_SORT_KEYS`; gleiche Werte
 nach Name. Beide Spalten fehlen in `_OPEN_SHARE_COLUMNS`, weil eine
