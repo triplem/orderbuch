@@ -36,6 +36,8 @@ class DepotColumn(StrEnum):
     TOTAL_GAIN = "total_gain"
     TOTAL_PCT = "total_pct"
     XIRR = "xirr"
+    ORDER_COSTS = "order_costs"
+    COST_RATIO = "cost_ratio"
 
 
 @dataclass(frozen=True)

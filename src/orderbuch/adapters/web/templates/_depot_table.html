@@ -1,6 +1,6 @@
 {% macro gain_class(value) %}{{ "pos" if value > 0 else "neg" if value < 0 else "" }}{% endmacro %}
 {% macro cell(column, class=none) %}{% if column not in view.hidden %}<td{% if class is not none %} class="{{ class }}"{% endif %}>{{ caller() }}</td>{% endif %}{% endmacro %}
-{% macro totals(value) %}{% call cell(DepotColumn.DIVIDENDS, gain_class(value.dividends)) %}{{ value.dividends|eur }}{% endcall %}{% call cell(DepotColumn.TOTAL_GAIN, gain_class(value.total_gain)) %}{{ value.total_gain|eur }}{% endcall %}{% call cell(DepotColumn.TOTAL_PCT, gain_class(value.total_gain)) %}{{ value.total_pct|pct }}{% endcall %}{% call cell(DepotColumn.XIRR, none if value.xirr is none else gain_class(value.xirr)) %}{{ value.xirr|pct }}{% endcall %}{% endmacro %}
+{% macro totals(value) %}{% call cell(DepotColumn.DIVIDENDS, gain_class(value.dividends)) %}{{ value.dividends|eur }}{% endcall %}{% call cell(DepotColumn.TOTAL_GAIN, gain_class(value.total_gain)) %}{{ value.total_gain|eur }}{% endcall %}{% call cell(DepotColumn.TOTAL_PCT, gain_class(value.total_gain)) %}{{ value.total_pct|pct }}{% endcall %}{% call cell(DepotColumn.XIRR, none if value.xirr is none else gain_class(value.xirr)) %}{{ value.xirr|pct }}{% endcall %}{% call cell(DepotColumn.ORDER_COSTS) %}{{ value.order_costs|eur }}{% endcall %}{% call cell(DepotColumn.COST_RATIO) %}{{ value.cost_ratio|pct }}{% endcall %}{% endmacro %}
 {% macro gains(value) %}{% call cell(DepotColumn.COST) %}{{ value.cost|eur }}{% endcall %}{% call cell(DepotColumn.MARKET_VALUE) %}{{ value.market|eur }}{% endcall %}{% call cell(DepotColumn.GAIN, gain_class(value.gain)) %}{{ value.gain|eur }}{% endcall %}{% call cell(DepotColumn.GAIN_PCT, gain_class(value.gain)) %}{{ value.gain_pct|pct }}{% endcall %}{% endmacro %}
 {% macro realized(value) %}{% call cell(DepotColumn.REALIZED, gain_class(value.realized)) %}{{ value.realized|eur }}{% endcall %}{{ totals(value) }}{% endmacro %}
 {% set switch_href = depot_url(view, closed=not view.closed) %}
@@ -9,6 +9,7 @@
   (DepotColumn.COST, "Einstand (€)"), (DepotColumn.MARKET_VALUE, "Marktwert (€)"), (DepotColumn.GAIN, "Gewinn (€)"),
   (DepotColumn.GAIN_PCT, "Gewinn (%)"), (DepotColumn.AVG_PRICE_GAP, "Abstand zum Ø-Kaufkurs (%)"), (DepotColumn.REALIZED, "Realisiert (€)"), (DepotColumn.DIVIDENDS, "Dividenden (€)"),
   (DepotColumn.TOTAL_GAIN, "Gesamt (€)"), (DepotColumn.TOTAL_PCT, "Gesamt (%)"), (DepotColumn.XIRR, "Rendite p. a. (%)"),
+  (DepotColumn.ORDER_COSTS, "Kosten (€)"), (DepotColumn.COST_RATIO, "Kostenquote (%)"),
 ] %}
 <div id="depot-table">
 <details class="columns">
