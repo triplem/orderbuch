@@ -90,10 +90,12 @@ stehen, damit htmx ein Ziel zum Ersetzen hat.
 ```python
 COST_HINT_SHARE = Decimal("0.02")
 
+
 @dataclass(frozen=True)
 class CostHint:
-    share: Decimal   # costs / volume, ungerundet
+    share: Decimal  # costs / volume, ungerundet
     volume: Decimal  # quantity * price
+
 
 def cost_hint(quantity: str, price: str, costs: str) -> CostHint | None:
     """The share of the costs in the volume of an order as typed, once it is 2 % or more."""
