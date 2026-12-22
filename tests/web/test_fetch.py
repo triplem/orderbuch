@@ -166,6 +166,19 @@ def test_fetch_keeps_the_view_of_the_current_address(fetch_client: TestClient) -
     assert "Stück \N{BLACK DOWN-POINTING TRIANGLE}" in _text(fragment)
 
 
+def test_fetch_keeps_an_empty_hide_apart_from_none_as_in_ext_0027(
+    fetch_client: TestClient,
+) -> None:
+    _buy(fetch_client, ORDER_1_FIELDS)
+    heading = re.compile(r"<th[^>]*><a [^>]*>\s*Kostenquote \(%\)\s*</a></th>")
+
+    shown = _fetch(fetch_client, {"HX-Current-URL": "http://testserver/?hide="})
+    hidden = _fetch(fetch_client, {"HX-Current-URL": "http://testserver/"})
+
+    assert heading.search(shown)
+    assert not heading.search(hidden)
+
+
 def test_fetch_without_htmx_redirects_to_the_depot(
     fetch_client: TestClient, price_source: FakePriceSource
 ) -> None:

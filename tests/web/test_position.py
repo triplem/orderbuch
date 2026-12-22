@@ -312,3 +312,48 @@ def test_chart_data_of_a_closed_position_has_no_averages_as_in_ac_4(
     chart = _position_chart(valuation_client)
 
     assert (chart["avg_price"], chart["avg_cost"]) == (None, None)
+
+
+# The position of AC-1 of ext-0027: two purchases and a sale, each with costs.
+COSTLY_FIELDS = ORDER_1_FIELDS | {
+    "name": "Kosten-Aktie",
+    "type": "STOCK",
+    "isin": "DE000BASF111",
+    "date": "2025-03-03",
+    "quantity": "10",
+    "price": "50,00",
+    "costs": "5,00",
+}
+COSTLY_BUY_2 = COSTLY_FIELDS | {
+    "security_id": "1",
+    "name": "",
+    "isin": "",
+    "date": "2025-06-02",
+    "price": "60,00",
+    "costs": "7,00",
+}
+COSTLY_SALE = SALE_FIELDS | {
+    "date": "2025-09-01",
+    "quantity": "5",
+    "price": "70,00",
+    "costs": "4,90",
+}
+
+
+def _costly_position(client: TestClient) -> None:
+    """The Kosten-Aktie of AC-1 as security 1."""
+    for fields in (COSTLY_FIELDS, COSTLY_BUY_2):
+        assert client.post("/purchases", data=fields).status_code == 303
+    response = client.post("/positions/1/sales", data=COSTLY_SALE)
+    assert response.headers["location"] == "/positions/1"
+
+
+def test_position_shows_its_order_fees_and_their_ratio_as_in_ext_0027_ac_1(
+    client: TestClient,
+) -> None:
+    _costly_position(client)
+
+    text = _text(client.get("/positions/1").text)
+
+    assert "Ordergebühren 16,90 € · 1,17 %" in text
+    assert text.index("Rendite p. a.") < text.index("Ordergebühren")

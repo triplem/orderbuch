@@ -6,7 +6,13 @@ from typing import Any
 from conftest import ORDER_1_FIELDS
 from fastapi.testclient import TestClient
 from test_dividends import DECEMBER, JUNE, _post_dividend
-from test_position import ORDER_2_FIELDS, _sell_the_rest, _text, _welt_etf_of_ext_0006
+from test_position import (
+    ORDER_2_FIELDS,
+    _costly_position,
+    _sell_the_rest,
+    _text,
+    _welt_etf_of_ext_0006,
+)
 from test_prices import AT_130
 from test_sales import _post_sale
 
@@ -518,3 +524,54 @@ def test_closed_position_shows_a_dash_and_the_sum_row_an_empty_cell_as_in_ac_3(
     assert _rows(page)[2] == CLOSED_ROW
     assert _gap_cells(page)["Alt-Aktie"] == ("", DASH)
     assert _gap_cells(page)["Summe"] == ("", "")
+
+
+# The Alt-Aktie with costs on both orders: 2,00 of 1.050,00, as in AC-2 of ext-0027.
+COSTLY_OLD_FIELDS = OLD_FIELDS | {"costs": "1,00"}
+COSTLY_OLD_SALE = OLD_SALE | {"costs": "1,00"}
+# 16,90 + 2,00 of 1.450,00 + 1.050,00; the mean of 1,17 % and 0,19 % would be 0,68.
+COSTS_OF_THE_SUM = "18,90 0,76"
+
+
+def _depot_with_costs(client: TestClient) -> None:
+    """The Kosten-Aktie of AC-1 open and the Alt-Aktie closed."""
+    _costly_position(client)
+    assert client.post("/purchases", data=COSTLY_OLD_FIELDS).status_code == 303
+    response = client.post("/positions/2/sales", data=COSTLY_OLD_SALE)
+    assert response.headers["location"] == "/positions/2"
+
+
+def test_depot_shows_costs_and_cost_ratio_behind_the_return_as_in_ext_0027_ac_1_and_ac_2(
+    client: TestClient,
+) -> None:
+    _depot_with_costs(client)
+
+    rows = _rows(client.get("/?hide=&closed=1").text)
+
+    assert rows[0].endswith("Rendite p. a. (%) Kosten (€) Kostenquote (%)")
+    assert rows[1].startswith("Alt-Aktie Aktie geschlossen")
+    assert rows[1].endswith(" 2,00 0,19")
+    assert rows[2].startswith("Kosten-Aktie Aktie")
+    assert rows[2].endswith(" 16,90 1,17")
+    assert rows[3].startswith("Summe")
+    assert rows[3].endswith(" " + COSTS_OF_THE_SUM)
+
+
+def test_sum_row_counts_the_costs_of_a_hidden_closed_position_as_in_ext_0027_ac_2(
+    client: TestClient,
+) -> None:
+    _depot_with_costs(client)
+
+    rows = _rows(client.get("/?hide=").text)
+
+    assert [row.split()[0] for row in rows[1:]] == ["Kosten-Aktie", "Summe"]
+    assert rows[-1].endswith(" " + COSTS_OF_THE_SUM)
+
+
+def test_costs_and_cost_ratio_are_not_coloured_as_in_ext_0027(client: TestClient) -> None:
+    _depot_with_costs(client)
+
+    page = client.get("/?hide=").text
+
+    assert "<td>16,90</td><td>1,17</td>" in page
+    assert f"<td>{COSTS_OF_THE_SUM.replace(' ', '</td><td>')}</td>" in page
