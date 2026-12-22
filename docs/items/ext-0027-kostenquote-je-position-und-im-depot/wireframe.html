@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0027 · Kostenquote</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:72rem;color:#222;background:#fff}
+h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+table{border-collapse:collapse;font-size:.9rem}
+th,td{border-bottom:1px solid #e3e3e3;padding:.3rem .6rem;text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:#1a4fa0;font-weight:600}
+.new{outline:2px solid #1a4fa0;outline-offset:-2px}
+.pos{color:#1b7a2b}.note{color:#666;font-size:.85rem}
+.tag{font-size:.75rem;border:1px solid #999;border-radius:3px;padding:0 .3rem;color:#555}
+.closed td{color:#888}
+.sum td{font-weight:600}
+.menu{border:1px solid #ccc;padding:.5rem .75rem;display:inline-block;font-size:.85rem;margin-bottom:1rem}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem 1.5rem;max-width:48rem}
+.facts span{display:block;color:#888;font-size:.75rem}
+</style>
+</head>
+<body>
+
+<h2>Ohne gewählte Ansicht (AC-3)</h2>
+<p class="note">Die Tabelle sieht aus wie bisher; im Menü „Spalten“ stehen die beiden neuen Spalten ohne Haken:</p>
+<div class="menu">… ☑ Gesamt (%) ☑ Rendite p. a. (%) <span class="new">☐ Kosten (€) ☐ Kostenquote (%)</span></div>
+
+<h2>Spalten eingeblendet, geschlossene Positionen eingeblendet (AC-1, AC-2, AC-4)</h2>
+<table>
+  <tr><th>Wertpapier</th><th>Stück</th><th>…</th><th>Gesamt (%)</th><th>Rendite p. a. (%)</th><th class="new">Kosten (€)</th><th class="new">Kostenquote (%)</th></tr>
+  <tr><td>Welt-ETF <span class="tag">ETF</span></td><td>15</td><td>…</td><td class="pos">12,40</td><td class="pos">8,10</td><td class="new">16,90</td><td class="new">1,17</td></tr>
+  <tr><td>Muster AG <span class="tag">Aktie</span></td><td>5</td><td>…</td><td class="pos">3,00</td><td>–</td><td class="new">0,00</td><td class="new">0,00</td></tr>
+  <tr class="closed"><td>Alt AG <span class="tag">Aktie</span> <span class="tag">geschlossen</span></td><td>0</td><td>…</td><td class="pos">4,20</td><td class="pos">2,00</td><td class="new">24,80</td><td class="new">6,20</td></tr>
+  <tr class="sum"><td>Summe</td><td></td><td>…</td><td class="pos">9,10</td><td class="pos">6,30</td><td class="new">41,70</td><td class="new">1,94</td></tr>
+</table>
+<p class="note">Die Summenzeile zählt alle Orders aller Positionen, die geschlossene auch dann, wenn sie ausgeblendet ist (AC-2). Ein Klick auf „Kosten (€)“ oder „Kostenquote (%)“ sortiert wie die übrigen Spalten (AC-3).</p>
+
+<h2>Positionsseite (AC-1)</h2>
+<div class="facts">
+  <div><span>Einstand aller Käufe</span>1.112,00 €</div>
+  <div><span>Gesamtgewinn</span><b class="pos">137,80 € · 12,40 %</b></div>
+  <div><span>Rendite p. a.</span>8,10 %</div>
+  <div class="new"><span>Ordergebühren</span>16,90 € · 1,17 %</div>
+</div>
+
+</body>
+</html>
