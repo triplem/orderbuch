@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+<title>Wireframe ext-0026 · Gebühren-Hinweis</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem;max-width:48rem;color:#222;background:#fff}
+h2{font-size:1rem;margin-top:2.5rem;color:#666;border-top:1px dashed #aaa;padding-top:1rem}
+.row{display:grid;grid-template-columns:11rem 1fr;gap:.5rem;align-items:center;margin:.4rem 0}
+input,select{font:inherit;padding:.2rem .3rem;border:1px solid #999}
+.msg{color:#b3261e;font-size:.85rem;margin:-.25rem 0 0 11.5rem}
+.new{outline:2px solid #1a4fa0;outline-offset:2px}
+.note{color:#666;font-size:.85rem}
+</style>
+</head>
+<body>
+
+<h2>Kauf erfassen, Kosten 2 % oder mehr (AC-1, AC-2)</h2>
+<div class="row"><label>Wertpapier</label><select><option>Welt-ETF (IE00B0000000)</option></select></div>
+<div class="row"><label>Datum *</label><input value="22.12.2026"></div>
+<div class="row"><label>Stück *</label><input value="1"></div>
+<div class="row"><label>Kaufkurs (€) *</label><input value="16,40"></div>
+<div class="row"><label>Kosten (€)</label><input value="12,40"></div>
+<p class="msg new">Die Kosten sind 75,61 % des Ordervolumens (16,40 €). Ab 2 % lohnt sich eine größere Order oder ein Sparplan.</p>
+<div class="row"><label>Handelsplatz</label><input value=""></div>
+<div class="row"><label>Notiz</label><input value=""></div>
+<p><button>Speichern</button> <a href="#">Abbrechen</a></p>
+<p class="note">Der Hinweis erscheint beim Tippen, ohne Neuladen. „Speichern“ speichert wie bisher (AC-5).</p>
+
+<h2>Kosten unter 2 % (AC-2)</h2>
+<div class="row"><label>Stück *</label><input value="100"></div>
+<div class="row"><label>Kaufkurs (€) *</label><input value="18,00"></div>
+<div class="row"><label>Kosten (€)</label><input value="12,40"></div>
+<p class="note">Kein Hinweis (0,69 %).</p>
+
+<h2>Feld leer oder ungültig (AC-3)</h2>
+<div class="row"><label>Stück *</label><input value="abc"></div>
+<div class="row"><label>Kaufkurs (€) *</label><input value="16,40"></div>
+<div class="row"><label>Kosten (€)</label><input value="12,40"></div>
+<p class="note">Kein Hinweis und keine Fehlermeldung; „Bitte eine ganze Zahl angeben“ und Ähnliches kommt wie bisher erst beim Speichern.</p>
+
+<h2>Verkauf erfassen und Order bearbeiten (AC-4)</h2>
+<p class="note">Dieselben Felder und derselbe Hinweis unter „Kosten (€)“; beim Verkauf heißt das Kursfeld „Verkaufskurs (€)“. „Order bearbeiten“ einer gespeicherten teuren Order zeigt den Hinweis schon beim Öffnen.</p>
+
+</body>
+</html>
