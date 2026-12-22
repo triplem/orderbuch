@@ -28,7 +28,7 @@ from orderbuch.domain.model import (
     Security,
     Trade,
 )
-from orderbuch.domain.validation import FieldError
+from orderbuch.domain.validation import FieldError, cost_hint
 from orderbuch.domain.valuation import PositionValue, Share
 
 _HERE = Path(__file__).parent
@@ -47,6 +47,7 @@ _TEMPLATES = Jinja2Templates(directory=_HERE / "templates")
 _TEMPLATES.env.filters["eur"] = _or_dash(eur)
 _TEMPLATES.env.filters["pct"] = _or_dash(pct)
 _TEMPLATES.env.filters["german_date"] = _german_date
+_TEMPLATES.env.globals["cost_hint"] = cost_hint
 # A hidden field carries the exact amount in a form that parse_decimal reads back (ADR-0005).
 _TEMPLATES.env.filters["plain"] = lambda value: f"{value:f}"
 _TEMPLATES.env.tests["dividend"] = lambda item: isinstance(item, DividendCredit)
@@ -290,6 +291,16 @@ def purchase_post(request: Request, fields: Annotated[PurchaseFields, Form()]) -
     if isinstance(result, list):
         return _purchase_response(request, form, result)
     return _redirect(request, f"/positions/{result}")
+
+
+@router.get("/orders/cost-hint")
+def cost_hint_fragment(
+    request: Request, quantity: str = "", price: str = "", costs: str = ""
+) -> HTMLResponse:
+    """The hint while typing; an invalid field shows none, as the form reports it on saving."""
+    return _TEMPLATES.TemplateResponse(
+        request, "_cost_hint.html", {"hint": cost_hint(quantity, price, costs)}
+    )
 
 
 def _form_amount(value: Decimal) -> str:

@@ -4,14 +4,17 @@ from decimal import Decimal
 import pytest
 from conftest import FormFactory, SaleFormFactory
 
+from orderbuch.adapters.web.format import pct
 from orderbuch.domain.fifo import Uncovered
 from orderbuch.domain.model import Dividend, DividendForm, Security, SecurityType, Trade, TradeKind
 from orderbuch.domain.validation import (
     DUPLICATE_ISIN,
     DUPLICATE_WKN,
     Collector,
+    CostHint,
     FieldError,
     check_wkn,
+    cost_hint,
     is_valid_isin,
     parse_decimal,
     parse_quantity,
@@ -505,3 +508,44 @@ def test_every_invalid_dividend_field_is_reported_at_once(today: date) -> None:
         FieldError("date", "Das Datum darf nicht in der Zukunft liegen."),
         FieldError("amount", "Der Betrag muss größer als 0 sein."),
     ]
+
+
+def test_cost_hint_names_share_and_volume_of_an_expensive_order() -> None:
+    hint = cost_hint("1", "16,40", "12,40")
+
+    assert hint is not None
+    assert hint.volume == Decimal("16.40")
+    assert hint.share == Decimal("12.40") / Decimal("16.40")
+    assert pct(hint.share) == "75,61"
+
+
+def test_cost_hint_is_none_below_two_percent() -> None:
+    assert cost_hint("100", "18,00", "12,40") is None
+
+
+def test_cost_hint_starts_at_exactly_two_percent() -> None:
+    assert cost_hint("10", "62,00", "12,40") == CostHint(Decimal("0.02"), Decimal("620.00"))
+
+
+@pytest.mark.parametrize(
+    ("quantity", "price", "costs"),
+    [
+        ("", "16,40", "12,40"),
+        ("1", "", "12,40"),
+        ("1", "16,40", ""),
+        ("abc", "16,40", "12,40"),
+        ("1", "0", "12,40"),
+        ("1", "16,40", "-1"),
+    ],
+)
+def test_cost_hint_is_none_for_an_empty_or_invalid_field(
+    quantity: str, price: str, costs: str
+) -> None:
+    assert cost_hint(quantity, price, costs) is None
+
+
+def test_cost_hint_reads_the_price_as_the_form_does() -> None:
+    hint = cost_hint("1", "1.000,50", "25")
+
+    assert hint is not None
+    assert hint.volume == Decimal("1000.50")
